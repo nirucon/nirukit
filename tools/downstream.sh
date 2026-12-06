@@ -12,6 +12,7 @@ KIT=$(cd "$(dirname "$0")/.." && pwd)
 DIR=$(cd "$1" && pwd); shift
 [ $# -gt 0 ] || set -- nirusettings nirustore nirusys
 WORK=${DOWNSTREAM_WORK:-$(mktemp -d)}
+mkdir -p "$WORK"
 PATCH="patch.'https://github.com/nirucon/nirukit'.nirukit.path='$KIT'"
 n=90 bad=0
 for app in "$@"; do
