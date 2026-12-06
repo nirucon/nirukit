@@ -1,0 +1,56 @@
+# NIRUKIT
+
+The shared X11 toolkit of the NIRUX GUI apps. One fix here reaches every app
+that uses it with its next release, instead of being copied by hand into
+each app.
+
+| Module | What it does |
+| --- | --- |
+| `canvas` | A tile of the window picture (0x00RRGGBB): clipped fills, lines, blends. |
+| `text` | The suite's monospace font, memory-mapped, cached glyph masks; the `fc-match` answer is cached between starts. |
+| `pixfont` | The 8x8 retro pixel font. |
+| `theme` | The live NIRUX theme, read the way NIRUWM reads it. |
+| `x` | The window, shared-memory upload, the keyboard map, the single-instance claim. |
+| `shell` | The event loop and the `App` trait: damage-only redraws, live theme reload, no wake-up while idle. |
+| `app` | The program's name and what follows from it: `NAME_TRACE`, `NAME_TIMING`, `_NAME_OPEN`, `~/.cache/name`. |
+
+```toml
+[dependencies]
+nirukit = { git = "https://github.com/nirucon/nirukit", tag = "v0.1.0" }
+```
+
+```rust
+fn main() {
+    nirukit::app::init("niruthing");
+    // ... build an App and call nirukit::shell::run
+}
+```
+
+## Apps on NIRUKIT
+
+NIRUSETTINGS, NIRUSTORE and NIRUSYS. The other GUI apps follow in the order
+of the NIRUX roadmap (phase 2).
+
+## Golden images
+
+Every change is checked against the apps that use it (`tools/downstream.sh`,
+also in CI). Each app is built with the NIRUKIT its `Cargo.lock` pins and
+with the change, both builds pass the app's own tests, and screenshots of
+both in a private Xvfb must match:
+
+- NIRUSETTINGS: 11 views, pixel for pixel.
+- NIRUSTORE: 11 views in three themes; only the live clock may differ.
+- NIRUSYS: main window, help, widget and mini strip in three themes, on a
+  still fake computer; only the clock and uptime digits may differ.
+
+A binary may not grow by more than 10 %.
+
+```sh
+tools/downstream.sh ~/Projects            # all apps
+tools/golden.sh nirusys ../nirusys BIN OUT
+tools/golden-compare.py REF NEW --diff DIFF_DIR
+```
+
+## License
+
+MIT

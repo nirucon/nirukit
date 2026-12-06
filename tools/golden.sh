@@ -1,0 +1,21 @@
+#!/bin/sh
+# Golden images of one NIRUX GUI app, taken in a private Xvfb with a fake
+# home (nothing real is read or written):
+#
+#   tools/golden.sh APP CHECKOUT BINARY OUT_DIR [DISPLAY_NUMBER]
+#
+# APP is nirusettings, nirustore or nirusys. The first two use the screenshot
+# runs of their own tests/xvfb.sh (fixtures, offline); NIRUSYS uses
+# golden/nirusys.sh (a still fake computer, three themes). Compare two runs
+# with tools/golden-compare.py; tools/downstream.sh does both for a change.
+set -eu
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+APP=$1 SRC=$(cd "$2" && pwd) BIN=$(cd "$(dirname "$3")" && pwd)/$(basename "$3") OUT=$4 N=${5:-}
+rm -rf "$OUT"; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
+case $APP in
+nirusettings) cd "$SRC" && NIRUSETTINGS_SHOTS=$OUT sh tests/xvfb.sh "$BIN" $N >"$OUT.log" 2>&1 ;;
+nirustore) cd "$SRC" && NIRUSTORE_SHOTS=$OUT sh tests/xvfb.sh "$BIN" $N >"$OUT.log" 2>&1 ;;
+nirusys) sh "$HERE/golden/nirusys.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
+*) echo "golden: no recipe for $APP" >&2; exit 2 ;;
+esac || { echo "golden: $APP run failed:" >&2; tail -20 "$OUT.log" >&2; exit 1; }
+echo "golden: $APP $(ls "$OUT" | wc -l) images"

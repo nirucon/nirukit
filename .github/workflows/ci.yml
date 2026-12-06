@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test
+      - name: Scripts
+        run: sh -n tools/golden.sh && sh -n tools/downstream.sh && sh -n golden/nirusys.sh
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85
+      - uses: Swatinem/rust-cache@v2
+      - name: Build on the oldest supported Rust
+        run: cargo build
+
+  # The apps that use NIRUKIT, built with their pinned NIRUKIT and with this
+  # change; their tests and golden images must agree.
+  downstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: nirukit
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirusettings
+          path: apps/nirusettings
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirustore
+          path: apps/nirustore
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirusys
+          path: apps/nirusys
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/nirusettings
+            apps/nirustore
+            apps/nirusys
+      - name: Test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool x11-utils ffmpeg python3-pil fonts-dejavu-core fontconfig
+      - name: Build, test and compare the apps
+        run: DOWNSTREAM_WORK="$RUNNER_TEMP/downstream" sh nirukit/tools/downstream.sh apps
+      - name: Keep the golden images of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden
+          path: ${{ runner.temp }}/downstream

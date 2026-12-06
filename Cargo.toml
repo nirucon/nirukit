@@ -1,0 +1,15 @@
+[package]
+name = "nirukit"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "The shared X11 toolkit of the NIRUX GUI apps"
+license = "MIT"
+repository = "https://github.com/nirucon/nirukit"
+publish = false
+
+[dependencies]
+x11rb = { version = "0.13", features = ["shm"] }
+ab_glyph = "0.2"
+libc = "0.2"
+toml = "0.8"
