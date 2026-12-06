@@ -342,6 +342,58 @@ impl Canvas {
             }
         }
     }
+
+    fn corner_inset(rad: i32, i: i32) -> i32 {
+        let d = (rad - i) as f32 - 0.5;
+        let r = rad as f32;
+        (r - (r * r - d * d).max(0.0).sqrt()).round() as i32
+    }
+
+    /// A filled rectangle with rounded corners.
+    pub fn round_fill(&mut self, r: Rect, rad: i32, color: u32) {
+        let rad = rad.min(r.h / 2).min(r.w / 2).max(0);
+        if rad == 0 {
+            return self.fill(r, color);
+        }
+        for i in 0..rad {
+            let inset = Self::corner_inset(rad, i);
+            self.fill(Rect::new(r.x + inset, r.y + i, r.w - 2 * inset, 1), color);
+            self.fill(
+                Rect::new(r.x + inset, r.y + r.h - 1 - i, r.w - 2 * inset, 1),
+                color,
+            );
+        }
+        self.fill(Rect::new(r.x, r.y + rad, r.w, r.h - 2 * rad), color);
+    }
+
+    /// A rounded outline `width` pixels wide.
+    pub fn round_frame(&mut self, r: Rect, rad: i32, color: u32, width: i32) {
+        let rad = rad.min(r.h / 2).min(r.w / 2).max(0);
+        let t = width.max(1);
+        if rad == 0 {
+            return self.frame(r, color, t);
+        }
+        for i in 0..rad {
+            let inset = Self::corner_inset(rad, i);
+            let next = if i + 1 < rad {
+                Self::corner_inset(rad, i + 1)
+            } else {
+                0
+            };
+            let span = (inset - next).max(t);
+            for y in [r.y + i, r.y + r.h - 1 - i] {
+                self.fill(Rect::new(r.x + inset, y, span, 1), color);
+                self.fill(Rect::new(r.x + r.w - inset - span, y, span, 1), color);
+            }
+            if i < t {
+                for y in [r.y + i, r.y + r.h - 1 - i] {
+                    self.fill(Rect::new(r.x + inset, y, r.w - 2 * inset, 1), color);
+                }
+            }
+        }
+        self.fill(Rect::new(r.x, r.y + rad, t, r.h - 2 * rad), color);
+        self.fill(Rect::new(r.x + r.w - t, r.y + rad, t, r.h - 2 * rad), color);
+    }
 }
 
 #[cfg(test)]
@@ -363,6 +415,35 @@ mod tests {
         c.fill(Rect::new(0, 0, 1000, 1000), 0x333333);
         assert_eq!(c.get(51, 21), 0x333333);
         assert_eq!(c.get(52, 22), 0x111111);
+    }
+
+    #[test]
+    fn rounded_rectangles_keep_their_corners_in_any_tile() {
+        let mut whole = Canvas::new(40, 30);
+        whole.round_fill(Rect::new(0, 0, 40, 30), 8, 0xffffff);
+        assert_eq!(whole.get(0, 0), 0);
+        assert_eq!(whole.get(39, 29), 0);
+        assert_eq!(whole.get(20, 0), 0xffffff);
+        assert_eq!(whole.get(0, 15), 0xffffff);
+        whole.round_frame(Rect::new(0, 0, 40, 30), 8, 0x00ff00, 1);
+        assert_eq!(whole.get(20, 15), 0xffffff);
+        assert_eq!(whole.get(20, 0), 0x00ff00);
+        // Drawn tile by tile, the picture is the same.
+        let mut tile = Canvas::with_capacity(40 * 30);
+        for y in (0..30).step_by(7) {
+            for x in (0..40).step_by(9) {
+                let t = Rect::new(x, y, 9, 7);
+                tile.set_tile(t);
+                tile.fill(t, 0);
+                tile.round_fill(Rect::new(0, 0, 40, 30), 8, 0xffffff);
+                tile.round_frame(Rect::new(0, 0, 40, 30), 8, 0x00ff00, 1);
+                for py in y..(y + 7).min(30) {
+                    for px in x..(x + 9).min(40) {
+                        assert_eq!(tile.get(px, py), whole.get(px, py), "({px}, {py})");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

@@ -369,6 +369,25 @@ impl X {
         Ok(())
     }
 
+    /// Ask the window manager to show and focus the window.
+    pub fn activate(&self) -> Res<()> {
+        self.c.map_window(self.win)?;
+        let ev = ClientMessageEvent::new(
+            32,
+            self.win,
+            self.atoms.net_active,
+            [2u32, x11rb::CURRENT_TIME, 0, 0, 0],
+        );
+        self.c.send_event(
+            false,
+            self.root,
+            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            ev,
+        )?;
+        self.c.flush()?;
+        Ok(())
+    }
+
     /// Own the single-instance selection `name` with this window and
     /// return the atom of the request property `prop`.
     pub fn claim(&self, name: Option<&str>, prop: &str) -> Res<Option<Atom>> {

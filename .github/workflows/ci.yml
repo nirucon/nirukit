@@ -54,6 +54,10 @@ jobs:
         with:
           repository: nirucon/nirusys
           path: apps/nirusys
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirusid
+          path: apps/nirusid
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -61,10 +65,12 @@ jobs:
             apps/nirusettings
             apps/nirustore
             apps/nirusys
+            apps/nirusid
       - name: Test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xdotool x11-utils ffmpeg python3-pil fonts-dejavu-core fontconfig
+          sudo apt-get install -y xvfb xdotool x11-utils ffmpeg python3-pil fonts-dejavu-core fontconfig \
+            libsidplayfp-dev pkg-config g++
       - name: Build, test and compare the apps
         run: DOWNSTREAM_WORK="$RUNNER_TEMP/downstream" sh nirukit/tools/downstream.sh apps
       - name: Keep the golden images of a failed run

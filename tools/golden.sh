@@ -4,9 +4,10 @@
 #
 #   tools/golden.sh APP CHECKOUT BINARY OUT_DIR [DISPLAY_NUMBER]
 #
-# APP is nirusettings, nirustore or nirusys. The first two use the screenshot
-# runs of their own tests/xvfb.sh (fixtures, offline); NIRUSYS uses
-# golden/nirusys.sh (a still fake computer, three themes). Compare two runs
+# APP is nirusettings, nirustore, nirusys or nirusid. The first two use the
+# screenshot runs of their own tests/xvfb.sh (fixtures, offline); NIRUSYS
+# and NIRUSID have recipes in golden/ (a still fake computer; the test
+# tunes with nothing playing), each in three themes. Compare two runs
 # with tools/golden-compare.py; tools/downstream.sh does both for a change.
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -15,6 +16,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 case $APP in
 nirusettings) cd "$SRC" && NIRUSETTINGS_SHOTS=$OUT sh tests/xvfb.sh "$BIN" $N >"$OUT.log" 2>&1 ;;
 nirustore) cd "$SRC" && NIRUSTORE_SHOTS=$OUT sh tests/xvfb.sh "$BIN" $N >"$OUT.log" 2>&1 ;;
+nirusid) sh "$HERE/golden/nirusid.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirusys) sh "$HERE/golden/nirusys.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 *) echo "golden: no recipe for $APP" >&2; exit 2 ;;
 esac || { echo "golden: $APP run failed:" >&2; tail -20 "$OUT.log" >&2; exit 1; }

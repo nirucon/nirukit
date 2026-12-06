@@ -81,6 +81,17 @@ pub trait App {
     fn close_requested(&mut self) -> bool {
         true
     }
+    /// A mouse button was let go (a drag ends).
+    fn release(&mut self, _x: i32, _y: i32, _button: u8) -> Redraw {
+        Redraw::None
+    }
+    /// The next paint calls cover the whole window (else only what `dirty`
+    /// listed): the place to forget what a full redraw rebuilds.
+    fn full_redraw(&mut self) {}
+    /// True once to ask the window manager to raise and focus the window.
+    fn take_raise(&mut self) -> bool {
+        false
+    }
     fn quit(&mut self) {}
     /// A watched folder changed (a configuration file was written).
     fn files_changed(&mut self) -> Redraw {
@@ -296,6 +307,9 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
                         button: e.detail,
                     }));
                 }
+                Event::ButtonRelease(e) => {
+                    redraw = redraw.max(app.release(e.event_x as i32, e.event_y as i32, e.detail));
+                }
                 Event::MotionNotify(e) => {
                     redraw = redraw.max(app.mouse(Mouse::Motion {
                         x: e.event_x as i32,
@@ -341,6 +355,9 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
             app.quit();
             return Ok(());
         }
+        if app.take_raise() {
+            let _ = x.activate();
+        }
         if let Some((pos, gw, gh)) = app.take_geometry() {
             x.move_resize(pos, gw, gh);
         }
@@ -376,6 +393,7 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
             }
             dirty.clear();
             if redraw == Redraw::Full || !shown {
+                app.full_redraw();
                 dirty.push(Rect::new(0, 0, w, h));
                 // Forget the partial list: everything is drawn.
                 let mut scratch = std::mem::take(&mut tiles);

@@ -6,11 +6,12 @@
 #
 #   tools/downstream.sh APPS_DIR [APP...]
 #
-# APPS_DIR holds the app checkouts (nirusettings/, nirustore/, nirusys/).
+# APPS_DIR holds the app checkouts (nirusettings/, nirustore/, nirusys/,
+# nirusid/).
 set -eu
 KIT=$(cd "$(dirname "$0")/.." && pwd)
 DIR=$(cd "$1" && pwd); shift
-[ $# -gt 0 ] || set -- nirusettings nirustore nirusys
+[ $# -gt 0 ] || set -- nirusettings nirustore nirusys nirusid
 WORK=${DOWNSTREAM_WORK:-$(mktemp -d)}
 mkdir -p "$WORK"
 PATCH="patch.'https://github.com/nirucon/nirukit'.nirukit.path='$KIT'"

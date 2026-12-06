@@ -16,7 +16,7 @@ each app.
 
 ```toml
 [dependencies]
-nirukit = { git = "https://github.com/nirucon/nirukit", tag = "v0.1.0" }
+nirukit = { git = "https://github.com/nirucon/nirukit", tag = "v0.2.0" }
 ```
 
 ```rust
@@ -28,7 +28,7 @@ fn main() {
 
 ## Apps on NIRUKIT
 
-NIRUSETTINGS, NIRUSTORE and NIRUSYS. The other GUI apps follow in the order
+NIRUSETTINGS, NIRUSTORE, NIRUSYS and NIRUSID. The other GUI apps follow in the order
 of the NIRUX roadmap (phase 2).
 
 ## Golden images
@@ -42,6 +42,8 @@ both in a private Xvfb must match:
 - NIRUSTORE: 11 views in three themes; only the live clock may differ.
 - NIRUSYS: main window, help, widget and mini strip in three themes, on a
   still fake computer; only the clock and uptime digits may differ.
+- NIRUSID: 24 views (library, folder, search, help, settings, the lists)
+  in three themes with the test tunes.
 
 A binary may not grow by more than 10 %.
 
