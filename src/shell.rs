@@ -104,6 +104,11 @@ pub trait App {
     fn take_raise(&mut self) -> bool {
         false
     }
+    /// Once, to ask the window manager for full screen (true) or to leave
+    /// it (false).
+    fn take_fullscreen(&mut self) -> Option<bool> {
+        None
+    }
     fn quit(&mut self) {}
     /// A watched folder changed (a configuration file was written).
     fn files_changed(&mut self) -> Redraw {
@@ -150,6 +155,7 @@ pub type Icons = Vec<(u32, u32, Vec<u32>)>;
 
 pub struct Opts {
     pub title: &'static str,
+    /// `WM_CLASS`: "name", or "name\0Class" for a different class.
     pub class: &'static str,
     pub size: (u16, u16),
     pub pos: (i32, i32),
@@ -382,6 +388,9 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
         }
         if app.take_raise() {
             let _ = x.activate();
+        }
+        if let Some(on) = app.take_fullscreen() {
+            let _ = x.set_fullscreen(on);
         }
         if let Some(t) = app.take_copy() {
             clip_text = t;

@@ -29,7 +29,7 @@ fn main() {
 
 ## Apps on NIRUKIT
 
-NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC and NIRUGAME. The other GUI apps follow in the order
+NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME and NIRUTODAY. The other GUI apps follow in the order
 of the NIRUX roadmap (phase 2).
 
 ## Golden images
@@ -49,6 +49,9 @@ both in a private Xvfb must match:
   themes, with the test-only fixture helper (27 images).
 - NIRUGAME: the library views with box art, in three themes, from a fake
   game library (15 images).
+- NIRUTODAY: the page in three window sizes, scrolled, tomorrow's prices, a
+  news tab, help and zoom, in three themes, from saved answers with the
+  clock stopped (24 images, pixel for pixel).
 
 A binary may not grow by more than 10 %.
 

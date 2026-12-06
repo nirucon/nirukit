@@ -85,6 +85,8 @@ pub struct Spec<'a> {
     pub size: (u16, u16),
     pub min: (i32, i32),
     pub title: &'a str,
+    /// `WM_CLASS`: "name" for both instance and class, or "name\0Class"
+    /// to set them apart.
     pub class: &'a str,
     pub kind: Kind,
 }
@@ -195,7 +197,7 @@ impl X {
             root,
             &ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE),
         )?;
-        let wm_class = format!("{}\0{}\0", sp.class, sp.class);
+        let wm_class = wm_class(sp.class);
         c.change_property8(
             PropMode::REPLACE,
             win,
@@ -399,6 +401,31 @@ impl X {
         Ok(())
     }
 
+    /// Ask the window manager to put the window in full screen or take it
+    /// out (`_NET_WM_STATE_FULLSCREEN`). The atom is asked for here, not at
+    /// the start, so apps that never go full screen pay nothing.
+    pub fn set_fullscreen(&self, on: bool) -> Res<()> {
+        let full = self
+            .c
+            .intern_atom(false, b"_NET_WM_STATE_FULLSCREEN")?
+            .reply()?
+            .atom;
+        let ev = ClientMessageEvent::new(
+            32,
+            self.win,
+            self.atoms.net_wm_state,
+            [u32::from(on), full, 0, 1, 0],
+        );
+        self.c.send_event(
+            false,
+            self.root,
+            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            ev,
+        )?;
+        self.c.flush()?;
+        Ok(())
+    }
+
     /// Own the CLIPBOARD so other programs can paste our text.
     pub fn own_clipboard(&self) -> Res<()> {
         self.c
@@ -527,7 +554,11 @@ impl X {
     }
 
     /// `_NET_WM_ICON`: width, height, then ARGB pixels, for every size.
+    /// No sizes: the window keeps no icon property at all.
     pub fn set_icon(&self, sizes: &[(u32, u32, Vec<u32>)]) -> Res<()> {
+        if sizes.is_empty() {
+            return Ok(());
+        }
         let mut data = Vec::new();
         for (w, h, px) in sizes {
             data.push(*w);
@@ -779,6 +810,16 @@ impl Drop for X {
 }
 
 /// The screen size of a connection.
+/// The `WM_CLASS` value: "name" is both instance and class, and
+/// "name\0Class" sets them apart (as NIRUTODAY's "nirutoday", "NIRUTODAY").
+fn wm_class(class: &str) -> String {
+    if class.contains('\0') {
+        format!("{class}\0")
+    } else {
+        format!("{class}\0{class}\0")
+    }
+}
+
 pub fn screen_of(c: &RustConnection, screen: usize) -> (i32, i32) {
     let s = &c.setup().roots[screen];
     (s.width_in_pixels as i32, s.height_in_pixels as i32)
@@ -834,4 +875,16 @@ pub fn raise_running(
     let _ = c.flush();
     let _ = c.get_input_focus().ok().and_then(|ck| ck.reply().ok());
     true
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn wm_class_is_one_name_twice_or_two_names() {
+        assert_eq!(super::wm_class("nirusec"), "nirusec\0nirusec\0");
+        assert_eq!(
+            super::wm_class("nirutoday\0NIRUTODAY"),
+            "nirutoday\0NIRUTODAY\0"
+        );
+    }
 }
