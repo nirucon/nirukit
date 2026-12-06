@@ -5,7 +5,7 @@
 #   tools/golden.sh APP CHECKOUT BINARY OUT_DIR [DISPLAY_NUMBER]
 #
 # APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame,
-# niruprodrive, nirutoday, nirufm or niruflow.
+# niruprodrive, nirutoday, nirufm, niruflow or nirueditview.
 # APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame or
 # niruflow.
 # The first two use the screenshot runs of their own tests/xvfb.sh
@@ -29,6 +29,7 @@ niruprodrive) sh "$HERE/golden/niruprodrive.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.l
 niruflow) sh "$HERE/golden/niruflow.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirusys) sh "$HERE/golden/nirusys.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirutoday) sh "$HERE/golden/nirutoday.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
+nirueditview) sh "$HERE/golden/nirueditview.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 *) echo "golden: no recipe for $APP" >&2; exit 2 ;;
 esac || { echo "golden: $APP run failed:" >&2; tail -20 "$OUT.log" >&2; exit 1; }
 echo "golden: $APP $(ls "$OUT" | wc -l) images"

@@ -31,6 +31,7 @@ fn main() {
 
 NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME and NIRUTODAY. The other GUI apps follow in the order
 NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME and NIRUFLOW. The other GUI apps follow in the order
+NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME and NIRUEDITVIEW. The other GUI apps follow in the order
 of the NIRUX roadmap (phase 2).
 
 ## Golden images
@@ -62,6 +63,9 @@ both in a private Xvfb must match:
 - NIRUFLOW: every page, a storage scan of a fake home, a selected row, the
   confirmation dialog and the theme list, in three themes (39 images); only
   the disk line of the overview may differ.
+- NIRUEDITVIEW: a picture with help, details, the gallery, the slideshow,
+  light, straighten and crop, the empty window, a PDF with find and the
+  pages view, and a form being filled in, in three themes (42 images).
 
 A binary may not grow by more than 10 %.
 
