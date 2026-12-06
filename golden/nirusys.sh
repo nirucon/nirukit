@@ -26,19 +26,19 @@ shot() { # WINDOW FILE
     eval "$(xwininfo -id "$1" | awk '/Absolute upper-left X:/ {print "X=" $4} /Absolute upper-left Y:/ {print "Y=" $4} /Width:/ {print "WW=" $2} /Height:/ {print "HH=" $2}')"
     ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size "${WW}x${HH}" -i "$D+$X,$Y" -frames:v 1 "$2"
 }
-win() { n=0; while :; do w=$(xdotool search --pid "$1" 2>/dev/null | head -1); [ -n "$w" ] && { echo "$w"; return; }; n=$((n + 1)); [ $n -lt 100 ] || { echo "no window for $1" >&2; exit 1; }; sleep 0.1; done; }
+win() { n=0; while :; do w=$(xdotool search --pid "$1" 2>/dev/null | head -1); [ -n "$w" ] && { echo "$w"; return; }; n=$((n + 1)); [ $n -lt 100 ] || { echo "no window for $1" >&2; cat "$SB/err" >&2; ps -o pid,stat,args -p "$1" >&2; exit 1; }; sleep 0.1; done; }
 for theme in niru-forest-vigil niru-nord niru-carl-larsson; do
     printf 'theme = "%s"\nfont_path = "%s"\n' "$theme" "${GOLDEN_FONT:-/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf}" \
         > "$XDG_CONFIG_HOME/niruwm/config.toml"
     rm -f "$XDG_STATE_HOME/nirusys/ui.toml"
-    "$BIN" 2>/dev/null & S=$!; PIDS="$PIDS $S"
+    "$BIN" 2>>"$SB/err" & S=$!; PIDS="$PIDS $S"
     W=$(win "$S"); xdotool windowmove "$W" 0 0; sleep 2.5
     shot "$W" "$OUT/main-$theme.png"
     xdotool windowfocus "$W" 2>/dev/null || true; sleep 0.2; xdotool key question; sleep 0.6
     shot "$W" "$OUT/help-$theme.png"
     kill "$S"
-    "$BIN" --widget 2>/dev/null & S=$!; PIDS="$PIDS $S"
-    "$BIN" --mini 2>/dev/null & S2=$!; PIDS="$PIDS $S2"
+    "$BIN" --widget 2>>"$SB/err" & S=$!; PIDS="$PIDS $S"
+    "$BIN" --mini 2>>"$SB/err" & S2=$!; PIDS="$PIDS $S2"
     W=$(win "$S"); W2=$(win "$S2"); sleep 2.5
     shot "$W" "$OUT/widget-$theme.png"; shot "$W2" "$OUT/mini-$theme.png"
     kill "$S" "$S2"
