@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased (fm-niruprodrive)
+## 0.4.0
+
+What the file manager family needs (NIRUFM, NIRUEDITVIEW, NIRUPRODRIVE,
+NIRUTODAY and NIRUFLOW), all additive: nothing changes for the apps already
+on NIRUKIT, and every new `App` method has a default. All five have golden
+recipes (`tools/golden.sh`); they join the CI downstream job once their
+releases build on 0.4.0.
+
+### For NIRUPRODRIVE
 
 What NIRUPRODRIVE needs, without changing anything for the apps already on
 NIRUKIT:
@@ -14,7 +22,7 @@ NIRUKIT:
   Backup and the add-a-folder field, in three themes, from the stand-in for
   the Proton Drive CLI with fixed dates (27 images).
 
-## Unreleased (fm-nirutoday)
+### For NIRUTODAY
 
 What NIRUTODAY needs, without changing anything for the apps already on
 NIRUKIT (the new `App` method has a default):
@@ -31,7 +39,7 @@ NIRUKIT (the new `App` method has a default):
   in three sizes, scrolled, tomorrow's prices, a news tab, help and zoom, in
   three themes, from saved answers with the clock stopped).
 
-## Unreleased (fm-nirufm)
+### For NIRUFM
 
 What NIRUFM needs, all additive (nothing changes for the apps already on
 NIRUKIT):
@@ -52,7 +60,7 @@ NIRUKIT):
   renaming, the keys, properties, the preview, typing to filter and the
   gallery, in three themes) on a still fake home under `/dev/shm`.
 
-## Unreleased (fm-niruflow)
+### For NIRUFLOW
 
 What NIRUFLOW needs, again without changing anything for the apps already
 on NIRUKIT (both new `App` methods have defaults):
@@ -68,7 +76,7 @@ on NIRUKIT (both new `App` methods have defaults):
   page, a storage scan of a fake home, a selected row, the confirmation
   dialog and the theme list, in three themes).
 
-## Unreleased (fm-nirueditview)
+### For NIRUEDITVIEW
 
 What NIRUEDITVIEW needs, without changing anything for the apps already
 on NIRUKIT:
