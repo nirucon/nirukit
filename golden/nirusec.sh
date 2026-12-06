@@ -25,8 +25,12 @@ open() { # VIEW
     "$BIN" --open "$1" 2>"$SB/err" & A=$!; PIDS="$PIDS $A"
     n=0; while :; do W=$(xdotool search --pid "$A" 2>/dev/null | head -1); [ -n "$W" ] && break
         n=$((n + 1)); [ $n -lt 300 ] || { echo "no window for $1" >&2; cat "$SB/err" >&2; exit 1; }; sleep 0.1; done
-    xdotool windowmove "$W" 0 0 windowsize "$W" 1100 860; sleep 1.5
-    xdotool mousemove 1200 880; sleep 0.3
+    xdotool windowmove "$W" 0 0 windowsize "$W" 1100 860
+    # The checks run through the fixture helper in the background; wait
+    # until the frames stop changing (slow CI runners need longer).
+    xdotool mousemove 1200 880; sleep 3
+    n=0; last=""; while [ $n -lt 20 ]; do cur=$(grep -c '^ui-frame' "$SB/err" || true)
+        [ "$cur" = "$last" ] && break; last=$cur; n=$((n + 1)); sleep 0.5; done
 }
 for theme in niru-nord niru-forest-vigil niru-carl-larsson; do
     printf 'theme = "%s"\nfont_path = "%s"\n' "$theme" "${GOLDEN_FONT:-/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf}" \

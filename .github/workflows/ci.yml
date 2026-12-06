@@ -89,3 +89,4 @@ jobs:
         with:
           name: golden
           path: ${{ runner.temp }}/downstream
+          retention-days: 1
