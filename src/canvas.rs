@@ -45,6 +45,15 @@ impl Rect {
     }
 }
 
+/// A premultiplied RGBA picture (as resvg and tiny-skia produce it),
+/// row-major, four bytes per pixel: icons and thumbnails.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Image {
+    pub w: i32,
+    pub h: i32,
+    pub data: Vec<u8>,
+}
+
 enum Buf {
     Owned(Vec<u32>),
     /// Memory owned by someone else (the shared memory segment).
@@ -317,6 +326,109 @@ impl Canvas {
         }
     }
 
+    /// A dashed one-pixel frame inside `r`, the dashes `dash` pixels long
+    /// (a rubber band's edge). The dashes start at the corners of `r`, so a
+    /// tile shows the same pattern as the whole window.
+    pub fn dashed(&mut self, r: Rect, color: u32, dash: i32) {
+        let dash = dash.max(1);
+        let mut x = r.x;
+        while x < r.x + r.w {
+            let w = dash.min(r.x + r.w - x);
+            self.fill(Rect::new(x, r.y, w, 1), color);
+            self.fill(Rect::new(x, r.y + r.h - 1, w, 1), color);
+            x += 2 * dash;
+        }
+        let mut y = r.y;
+        while y < r.y + r.h {
+            let h = dash.min(r.y + r.h - y);
+            self.fill(Rect::new(r.x, y, 1, h), color);
+            self.fill(Rect::new(r.x + r.w - 1, y, 1, h), color);
+            y += 2 * dash;
+        }
+    }
+
+    /// Lay premultiplied `r, g, b, a` over the pixel `d`.
+    #[inline]
+    fn over(d: u32, r: u32, g: u32, b: u32, a: u32) -> u32 {
+        let inv = 255 - a;
+        let ch = |s: u32, d: u32| (s + (d * inv + 127) / 255).min(255);
+        (ch(r, (d >> 16) & 0xff) << 16) | (ch(g, (d >> 8) & 0xff) << 8) | ch(b, d & 0xff)
+    }
+
+    /// Draw a premultiplied RGBA image with its top left corner at (x, y),
+    /// faded by `alpha` (0..=255; 255 draws it as it is), clipped.
+    pub fn image(&mut self, x: i32, y: i32, img: &Image, alpha: u32) {
+        let area = Rect::new(x, y, img.w, img.h).intersect(&self.clip);
+        if area.is_empty() || img.data.len() < (img.w * img.h * 4).max(0) as usize {
+            return;
+        }
+        let t = self.tile;
+        let px = self.px();
+        for py in area.y..area.bottom() {
+            let src_row = ((py - y) * img.w) as usize * 4;
+            let dst_row = ((py - t.y) * t.w - t.x) as isize;
+            for qx in area.x..area.right() {
+                let s = src_row + (qx - x) as usize * 4;
+                let (mut r, mut g, mut b, mut a) = (
+                    img.data[s] as u32,
+                    img.data[s + 1] as u32,
+                    img.data[s + 2] as u32,
+                    img.data[s + 3] as u32,
+                );
+                if alpha < 255 {
+                    r = r * alpha / 255;
+                    g = g * alpha / 255;
+                    b = b * alpha / 255;
+                    a = a * alpha / 255;
+                }
+                if a == 0 {
+                    continue;
+                }
+                let i = (dst_row + qx as isize) as usize;
+                px[i] = Self::over(px[i], r, g, b, a);
+            }
+        }
+    }
+
+    /// Draw `img` stretched into `dst` (which may reach outside the tile)
+    /// with nearest sampling: zooming in on a photo.
+    pub fn image_scaled(&mut self, img: &Image, dst: Rect) {
+        if dst.is_empty() || img.w <= 0 || img.h <= 0 {
+            return;
+        }
+        if img.data.len() < (img.w * img.h * 4) as usize {
+            return;
+        }
+        let area = dst.intersect(&self.clip);
+        if area.is_empty() {
+            return;
+        }
+        let t = self.tile;
+        let px = self.px();
+        for py in area.y..area.bottom() {
+            let sy = (((py - dst.y) as i64 * img.h as i64) / dst.h as i64)
+                .clamp(0, img.h as i64 - 1) as usize;
+            let row = ((py - t.y) * t.w - t.x) as isize;
+            for qx in area.x..area.right() {
+                let sx = (((qx - dst.x) as i64 * img.w as i64) / dst.w as i64)
+                    .clamp(0, img.w as i64 - 1) as usize;
+                let s = (sy * img.w as usize + sx) * 4;
+                let a = img.data[s + 3] as u32;
+                if a == 0 {
+                    continue;
+                }
+                let i = (row + qx as isize) as usize;
+                px[i] = Self::over(
+                    px[i],
+                    img.data[s] as u32,
+                    img.data[s + 1] as u32,
+                    img.data[s + 2] as u32,
+                    a,
+                );
+            }
+        }
+    }
+
     /// Draw a coverage mask (one byte per pixel) in `color` at (x, y).
     pub fn mask(&mut self, x: i32, y: i32, w: i32, h: i32, coverage: &[u8], color: u32) {
         let area = Rect::new(x, y, w, h).intersect(&self.clip);
@@ -463,6 +575,49 @@ mod tests {
         c.shift_left(1);
         assert_eq!(c.get(0, 0), 1);
         assert_eq!(c.get(2, 0), 3);
+    }
+
+    #[test]
+    fn images_dashes_and_scaling_match_tile_by_tile() {
+        // A 3 x 2 picture: opaque red, half white, clear; then blue.
+        let img = Image {
+            w: 3,
+            h: 2,
+            data: vec![
+                255, 0, 0, 255, 128, 128, 128, 128, 0, 0, 0, 0, //
+                0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255,
+            ],
+        };
+        let draw = |c: &mut Canvas| {
+            c.fill(Rect::new(0, 0, 20, 12), 0x000000);
+            c.image(1, 1, &img, 255);
+            c.image(5, 1, &img, 128);
+            c.image_scaled(&img, Rect::new(9, 3, 9, 6));
+            c.dashed(Rect::new(0, 0, 20, 12), 0x00ff00, 2);
+        };
+        let mut whole = Canvas::new(20, 12);
+        draw(&mut whole);
+        assert_eq!(whole.get(1, 1), 0xff0000);
+        assert_eq!(whole.get(2, 1), 0x808080);
+        assert_eq!(whole.get(3, 1), 0x000000);
+        assert_eq!(whole.get(5, 1), 0x800000);
+        assert_eq!(whole.get(9, 3), 0xff0000);
+        assert_eq!(whole.get(17, 8), 0x0000ff);
+        assert_eq!(whole.get(0, 0), 0x00ff00);
+        assert_eq!(whole.get(2, 0), 0x000000);
+        let mut tile = Canvas::with_capacity(20 * 12);
+        for y in (0..12).step_by(5) {
+            for x in (0..20).step_by(7) {
+                let t = Rect::new(x, y, 7, 5);
+                tile.set_tile(t);
+                draw(&mut tile);
+                for py in y..(y + 5).min(12) {
+                    for px in x..(x + 7).min(20) {
+                        assert_eq!(tile.get(px, py), whole.get(px, py), "({px}, {py})");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

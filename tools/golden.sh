@@ -4,7 +4,8 @@
 #
 #   tools/golden.sh APP CHECKOUT BINARY OUT_DIR [DISPLAY_NUMBER]
 #
-# APP is nirusettings, nirustore, nirusys, nirusid, nirusec or nirugame.
+# APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame or
+# nirufm.
 # The first two use the screenshot runs of their own tests/xvfb.sh
 # (fixtures, offline); the others have recipes in golden/ (a still fake
 # computer, the test tunes, the fixture helper, a fake game library), each
@@ -20,6 +21,7 @@ nirustore) cd "$SRC" && NIRUSTORE_SHOTS=$OUT sh tests/xvfb.sh "$BIN" $N >"$OUT.l
 nirusid) sh "$HERE/golden/nirusid.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirugame) sh "$HERE/golden/nirugame.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirusec) sh "$HERE/golden/nirusec.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
+nirufm) sh "$HERE/golden/nirufm.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirusys) sh "$HERE/golden/nirusys.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 *) echo "golden: no recipe for $APP" >&2; exit 2 ;;
 esac || { echo "golden: $APP run failed:" >&2; tail -20 "$OUT.log" >&2; exit 1; }

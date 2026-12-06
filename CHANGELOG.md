@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased (fm-nirufm)
+
+What NIRUFM needs, all additive (nothing changes for the apps already on
+NIRUKIT):
+
+- `canvas::Image`, a premultiplied RGBA picture, with
+  `Canvas::image` (drawn at a point, optionally faded) and
+  `Canvas::image_scaled` (stretched into a rectangle, nearest sampling):
+  icons, thumbnails and the gallery. Both are clipped to the tile like
+  every other operation (a test checks that tile by tile equals whole).
+- `Canvas::dashed`: a dashed one-pixel frame (a rubber band's edge).
+- `Text::offset_at` and `Text::char_at`: where a click in a text field
+  puts the cursor, and which character a double-click is on.
+- `theme::builtin_colors`: the five base colours of a built-in theme, for
+  an app that derives its own palette from them; `theme::parse_hex` and
+  `theme::read_toml` are public.
+- Golden images for NIRUFM (`golden/nirufm.sh`, 36 images: the icon,
+  thumbnail, compact and list views, two panes, the context menu,
+  renaming, the keys, properties, the preview, typing to filter and the
+  gallery, in three themes) on a still fake home under `/dev/shm`.
+
 ## 0.3.0
 
 What NIRUSEC and NIRUGAME need, again without changing anything for the
