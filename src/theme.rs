@@ -116,6 +116,16 @@ const BUILTINS: &[(&str, u32, u32, u32, u32, u32)] = &[
     ),
 ];
 
+/// The five base colours of a built-in theme (background, foreground,
+/// muted, border, focus), for an app that derives its own palette from
+/// them.
+pub fn builtin_colors(name: &str) -> Option<[u32; 5]> {
+    BUILTINS
+        .iter()
+        .find(|(n, ..)| *n == name)
+        .map(|&(_, bg, fg, muted, border, focus)| [bg, fg, muted, border, focus])
+}
+
 pub fn blend(a: u32, b: u32, t: f32) -> u32 {
     let t = t.clamp(0.0, 1.0);
     let mix = |x: u32, y: u32| {
@@ -181,14 +191,16 @@ pub fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/"))
 }
 
-fn parse_hex(s: &str) -> Option<u32> {
+/// `"#rrggbb"` or `"rrggbb"` as 0xRRGGBB.
+pub fn parse_hex(s: &str) -> Option<u32> {
     let s = s.trim().trim_start_matches('#');
     (s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
         .then(|| u32::from_str_radix(s, 16).ok())
         .flatten()
 }
 
-fn read_toml(path: &Path) -> Option<toml::Value> {
+/// A TOML file, or `None` when it is missing or does not parse.
+pub fn read_toml(path: &Path) -> Option<toml::Value> {
     std::fs::read_to_string(path)
         .ok()?
         .parse::<toml::Value>()
@@ -323,6 +335,11 @@ mod tests {
         let t = load_from(&d, Some("niru-nord"));
         assert_eq!(t.palette.accent, 0x88c0d0);
         assert!(!t.palette.light);
+        assert_eq!(
+            builtin_colors("niru-nord"),
+            Some([0x2e3440, 0xeceff4, 0x9aa5b1, 0x3b4252, 0x88c0d0])
+        );
+        assert_eq!(builtin_colors("no-such-theme"), None);
         std::fs::remove_dir_all(d).unwrap();
     }
 
