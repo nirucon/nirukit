@@ -55,6 +55,9 @@ both in a private Xvfb must match:
 - NIRUTODAY: the page in three window sizes, scrolled, tomorrow's prices, a
   news tab, help and zoom, in three themes, from saved answers with the
   clock stopped (24 images, pixel for pixel).
+- NIRUFM: the icon, thumbnail, compact and list views, two panes, the
+  context menu, renaming, the keys, properties, the preview, filtering and
+  the gallery, in three themes, on a still fake home (36 images).
 
 A binary may not grow by more than 10 %.
 

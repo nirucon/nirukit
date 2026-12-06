@@ -22,6 +22,7 @@ nirustore) cd "$SRC" && NIRUSTORE_SHOTS=$OUT sh tests/xvfb.sh "$BIN" $N >"$OUT.l
 nirusid) sh "$HERE/golden/nirusid.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirugame) sh "$HERE/golden/nirugame.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirusec) sh "$HERE/golden/nirusec.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
+nirufm) sh "$HERE/golden/nirufm.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 niruprodrive) sh "$HERE/golden/niruprodrive.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirusys) sh "$HERE/golden/nirusys.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirutoday) sh "$HERE/golden/nirutoday.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
