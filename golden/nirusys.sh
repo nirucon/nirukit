@@ -26,7 +26,7 @@ shot() { # WINDOW FILE
     eval "$(xwininfo -id "$1" | awk '/Absolute upper-left X:/ {print "X=" $4} /Absolute upper-left Y:/ {print "Y=" $4} /Width:/ {print "WW=" $2} /Height:/ {print "HH=" $2}')"
     ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size "${WW}x${HH}" -i "$D+$X,$Y" -frames:v 1 "$2"
 }
-win() { n=0; while :; do w=$(xdotool search --pid "$1" 2>/dev/null | head -1); [ -n "$w" ] && { echo "$w"; return; }; n=$((n + 1)); [ $n -lt 100 ] || { echo "no window for $1" >&2; cat "$SB/err" >&2; ps -o pid,stat,args -p "$1" >&2; exit 1; }; sleep 0.1; done; }
+win() { n=0; while :; do w=$(xdotool search --pid "$1" 2>/dev/null | head -1); [ -n "$w" ] && { echo "$w"; return; }; n=$((n + 1)); [ $n -lt 300 ] || { echo "no window for $1" >&2; cat "$SB/err" >&2; ps -o pid,stat,args -p "$1" >&2; exit 1; }; sleep 0.1; done; }
 for theme in niru-forest-vigil niru-nord niru-carl-larsson; do
     printf 'theme = "%s"\nfont_path = "%s"\n' "$theme" "${GOLDEN_FONT:-/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf}" \
         > "$XDG_CONFIG_HOME/niruwm/config.toml"
