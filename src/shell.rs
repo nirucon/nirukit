@@ -36,6 +36,27 @@ pub struct KeyEv {
     pub ch: Option<char>,
 }
 
+/// The modifier keys held at a pointer event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+    /// Super (Mod4).
+    pub logo: bool,
+}
+
+impl Mods {
+    fn of(state: KeyButMask) -> Self {
+        Mods {
+            ctrl: state.contains(KeyButMask::CONTROL),
+            shift: state.contains(KeyButMask::SHIFT),
+            alt: state.contains(KeyButMask::MOD1),
+            logo: state.contains(KeyButMask::MOD4),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum Mouse {
     Press { x: i32, y: i32, button: u8 },
@@ -107,6 +128,14 @@ pub trait App {
     /// Once, to ask the window manager for full screen (true) or to leave
     /// it (false).
     fn take_fullscreen(&mut self) -> Option<bool> {
+        None
+    }
+    /// The modifier keys held at a button press or release, told right
+    /// before [`App::mouse`] or [`App::release`] (Ctrl+click, Shift+click).
+    fn pointer_mods(&mut self, _m: Mods) {}
+    /// New window icons (taken once): for an app whose icon follows more
+    /// than the desktop palette that [`Opts::icon`] is given.
+    fn take_icon(&mut self) -> Option<Icons> {
         None
     }
     fn quit(&mut self) {}
@@ -321,6 +350,7 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
                     redraw = redraw.max(app.key(&k));
                 }
                 Event::ButtonPress(e) => {
+                    app.pointer_mods(Mods::of(e.state));
                     redraw = redraw.max(app.mouse(Mouse::Press {
                         x: e.event_x as i32,
                         y: e.event_y as i32,
@@ -328,6 +358,7 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
                     }));
                 }
                 Event::ButtonRelease(e) => {
+                    app.pointer_mods(Mods::of(e.state));
                     redraw = redraw.max(app.release(e.event_x as i32, e.event_y as i32, e.detail));
                 }
                 Event::MotionNotify(e) => {
@@ -391,6 +422,9 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
         }
         if let Some(on) = app.take_fullscreen() {
             let _ = x.set_fullscreen(on);
+        }
+        if let Some(icons) = app.take_icon() {
+            let _ = x.set_icon(&icons);
         }
         if let Some(t) = app.take_copy() {
             clip_text = t;

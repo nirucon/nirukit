@@ -52,6 +52,22 @@ NIRUKIT):
   renaming, the keys, properties, the preview, typing to filter and the
   gallery, in three themes) on a still fake home under `/dev/shm`.
 
+## Unreleased (fm-niruflow)
+
+What NIRUFLOW needs, again without changing anything for the apps already
+on NIRUKIT (both new `App` methods have defaults):
+
+- `App::pointer_mods` and `shell::Mods`: the modifier keys held at a
+  button press or release, told right before `App::mouse` or
+  `App::release` (Ctrl+click and Shift+click in tables).
+- `App::take_icon`: new window icons from the app, for an icon that
+  follows more than the desktop palette `Opts::icon` is given (NIRUFLOW's
+  own theme setting).
+- Uses `theme::builtin_colors` (from the NIRUFM part) for its own palette.
+- Golden images and the downstream check cover NIRUFLOW (39 images: every
+  page, a storage scan of a fake home, a selected row, the confirmation
+  dialog and the theme list, in three themes).
+
 ## 0.3.0
 
 What NIRUSEC and NIRUGAME need, again without changing anything for the
