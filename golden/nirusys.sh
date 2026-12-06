@@ -18,7 +18,7 @@ chmod 700 "$XDG_RUNTIME_DIR"
 unset DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY || true
 export NIRUSYS_ROOT="$SB/root" XDG_CURRENT_DESKTOP=NIRUWM PATH="$SB/bin:$PATH" TZ=UTC
 python3 "$SRC/tests/fake-root.py" "$NIRUSYS_ROOT" "$HOME" "$SB/bin"
-Xvfb "$D" -screen 0 1600x1000x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 2560x1440x24 -nolisten tcp >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1
@@ -39,10 +39,9 @@ for theme in niru-forest-vigil niru-nord niru-carl-larsson; do
     kill "$S"
     "$BIN" --widget 2>>"$SB/err" & S=$!; PIDS="$PIDS $S"
     "$BIN" --mini 2>>"$SB/err" & S2=$!; PIDS="$PIDS $S2"
-    W=$(win "$S"); W2=$(win "$S2"); sleep 1
-    # Where they open depends on the screen and the runner; the picture
-    # does not. Bring both fully into view.
-    xdotool windowmove "$W" 0 0; xdotool windowmove "$W2" 400 900; sleep 1.5
+    # They place themselves at the screen edges; the screen is large
+    # enough that they are always fully in view.
+    W=$(win "$S"); W2=$(win "$S2"); sleep 2.5
     shot "$W" "$OUT/widget-$theme.png"; shot "$W2" "$OUT/mini-$theme.png"
     kill "$S" "$S2"
 done
