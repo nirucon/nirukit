@@ -14,6 +14,23 @@ NIRUKIT:
   Backup and the add-a-folder field, in three themes, from the stand-in for
   the Proton Drive CLI with fixed dates (27 images).
 
+## Unreleased (fm-nirutoday)
+
+What NIRUTODAY needs, without changing anything for the apps already on
+NIRUKIT (the new `App` method has a default):
+
+- `App::take_fullscreen` and `X::set_fullscreen`: the app can ask the
+  window manager for full screen (`_NET_WM_STATE_FULLSCREEN`) and to leave
+  it. The atom is asked for only then, so other apps start as before.
+- `Opts::class` (and `Spec::class`) may be "name\0Class" to give
+  `WM_CLASS` a different class from the instance (NIRUTODAY keeps
+  "nirutoday", "NIRUTODAY"); a plain "name" sets both as before.
+- `X::set_icon` with no sizes leaves `_NET_WM_ICON` unset instead of
+  writing an empty property (no app on NIRUKIT passes none).
+- Golden images for NIRUTODAY (`golden/nirutoday.sh`, 24 images: the page
+  in three sizes, scrolled, tomorrow's prices, a news tab, help and zoom, in
+  three themes, from saved answers with the clock stopped).
+
 ## 0.3.0
 
 What NIRUSEC and NIRUGAME need, again without changing anything for the

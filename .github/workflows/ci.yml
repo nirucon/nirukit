@@ -23,7 +23,7 @@ jobs:
       - name: Tests
         run: cargo test
       - name: Scripts
-        run: sh -n tools/golden.sh && sh -n tools/downstream.sh && sh -n golden/nirusys.sh
+        run: sh -n tools/golden.sh && sh -n tools/downstream.sh && sh -n golden/nirusys.sh && sh -n golden/nirutoday.sh
 
   msrv:
     runs-on: ubuntu-latest

@@ -29,7 +29,7 @@ fn main() {
 
 ## Apps on NIRUKIT
 
-NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC and NIRUGAME. The other GUI apps follow in the order
+NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME and NIRUTODAY. The other GUI apps follow in the order
 of the NIRUX roadmap (phase 2).
 
 ## Golden images
@@ -52,6 +52,9 @@ both in a private Xvfb must match:
 - NIRUPRODRIVE: sign-in, the Drive, a row's menu, the unlink question,
   Transfers, Backup and the add-a-folder field in three themes, from the
   stand-in for the Proton Drive CLI with fixed dates (27 images).
+- NIRUTODAY: the page in three window sizes, scrolled, tomorrow's prices, a
+  news tab, help and zoom, in three themes, from saved answers with the
+  clock stopped (24 images, pixel for pixel).
 
 A binary may not grow by more than 10 %.
 
