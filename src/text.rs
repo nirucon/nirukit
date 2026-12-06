@@ -73,6 +73,20 @@ impl Text {
         })
     }
 
+    /// Another font than the suite's: the first answer of `fc-match` for
+    /// `pattern` (cached like the monospace font's), else the first of
+    /// `files` that loads, else DejaVu Sans Mono. NIRUEDITVIEW draws the
+    /// text it puts on PDFs in a sans-serif font with Helvetica's measures.
+    pub fn matching(pattern: &str, files: &[&str]) -> Result<Self, String> {
+        Ok(Self {
+            font: load_font_from(None, pattern, files)?,
+            fallback: None,
+            ascii: Vec::new(),
+            masks: Map::default(),
+            advances: Map::default(),
+        })
+    }
+
     pub fn size(&self, px: f32) -> Size {
         let s = self.font.as_scaled(PxScale::from(px));
         Size {
@@ -265,6 +279,42 @@ impl Text {
         (pen - x as f32).ceil() as i32
     }
 
+    /// Lay out `s` like [`Text::draw`] (baseline at `y + size.ascent`) but
+    /// hand every covered pixel to `put(x, y, coverage)` instead of a
+    /// canvas: text drawn into a picture of the app's own. Returns the
+    /// width.
+    pub fn draw_with(
+        &mut self,
+        x: i32,
+        y: i32,
+        s: &str,
+        size: Size,
+        mut put: impl FnMut(i32, i32, u8),
+    ) -> i32 {
+        let mut pen = x as f32;
+        let base = y + size.ascent;
+        for c in s.chars() {
+            let key = (c, size.px.to_bits());
+            if !self.masks.contains_key(&key) {
+                let m = self.rasterise(c, size.px);
+                self.masks.insert(key, m);
+            }
+            if let Some(Some(m)) = self.masks.get(&key) {
+                let (gx, gy) = (pen.round() as i32 + m.x, base + m.y);
+                for my in 0..m.h {
+                    for mx in 0..m.w {
+                        let cov = m.coverage[(my * m.w + mx) as usize];
+                        if cov != 0 {
+                            put(gx + mx, gy + my, cov);
+                        }
+                    }
+                }
+            }
+            pen += self.advance(c, size);
+        }
+        (pen - x as f32).ceil() as i32
+    }
+
     fn rasterise(&mut self, c: char, px: f32) -> Option<Mask> {
         if c == ' ' {
             return None;
@@ -328,6 +378,10 @@ fn map_font(p: &str) -> Result<FontArc, String> {
 }
 
 fn load_font(path: Option<&str>, pattern: &str) -> Result<FontArc, String> {
+    load_font_from(path, pattern, &[])
+}
+
+fn load_font_from(path: Option<&str>, pattern: &str, files: &[&str]) -> Result<FontArc, String> {
     if let Some(p) = path {
         return map_font(p);
     }
@@ -358,11 +412,11 @@ fn load_font(path: Option<&str>, pattern: &str) -> Result<FontArc, String> {
             tried.push(p);
         }
     }
-    for p in [
+    for p in files.iter().copied().chain([
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
         "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
         "/usr/share/fonts/dejavu/DejaVuSansMono.ttf",
-    ] {
+    ]) {
         if let Ok(f) = map_font(p) {
             return Ok(f);
         }

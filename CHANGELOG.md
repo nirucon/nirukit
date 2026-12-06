@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (fm-nirueditview)
+
+What NIRUEDITVIEW needs, without changing anything for the apps already
+on NIRUKIT:
+
+- `Text::matching(pattern, files)`: a font other than the suite's
+  monospace one (the first `fc-match` answer for `pattern`, cached like
+  the monospace font's, else the first of `files` that loads).
+- `Text::draw_with`: lay out text like `Text::draw` but hand each covered
+  pixel to a closure, to draw into a picture of the app's own.
+
 ## 0.3.0
 
 What NIRUSEC and NIRUGAME need, again without changing anything for the
