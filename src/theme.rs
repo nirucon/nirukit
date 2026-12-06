@@ -116,6 +116,16 @@ const BUILTINS: &[(&str, u32, u32, u32, u32, u32)] = &[
     ),
 ];
 
+/// The base colours of a built-in theme: background, foreground, muted,
+/// border and focus (accent), before anything is derived or overridden.
+/// For apps that derive their own palette from the shared themes.
+pub fn base_colors(name: &str) -> Option<(u32, u32, u32, u32, u32)> {
+    BUILTINS
+        .iter()
+        .find(|(n, ..)| *n == name)
+        .map(|&(_, bg, fg, muted, border, focus)| (bg, fg, muted, border, focus))
+}
+
 pub fn blend(a: u32, b: u32, t: f32) -> u32 {
     let t = t.clamp(0.0, 1.0);
     let mix = |x: u32, y: u32| {
@@ -313,6 +323,11 @@ mod tests {
         assert_eq!(t.palette.background, 0xf3ece0);
         let t = load_from(&d, Some("niru-nord"));
         assert_eq!(t.palette.accent, 0x88c0d0);
+        assert_eq!(
+            base_colors("niru-nord"),
+            Some((0x2e3440, 0xeceff4, 0x9aa5b1, 0x3b4252, 0x88c0d0))
+        );
+        assert_eq!(base_colors("no-such-theme"), None);
         assert!(!t.palette.light);
         std::fs::remove_dir_all(d).unwrap();
     }
