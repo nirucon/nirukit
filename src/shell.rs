@@ -120,6 +120,16 @@ pub trait App {
     /// The keyboard mapping, at the start and after the layout changed:
     /// the first keycode, keysyms per keycode, every keysym.
     fn keyboard(&mut self, _min_keycode: u8, _per: u8, _keysyms: &[u32]) {}
+    /// The window exists and is not mapped yet: the place for what the
+    /// shell does not set up itself (more atoms, `XdndAware`).
+    fn opened(&mut self, _x: &mut X) {}
+    /// Every X event, before the shell looks at it. `Some` means the app
+    /// handled it and the shell leaves it alone: files dropped on the
+    /// window, a picture on the CLIPBOARD, keys with their raw modifier
+    /// state, full screen.
+    fn event(&mut self, _x: &mut X, _ev: &Event) -> Option<Redraw> {
+        None
+    }
 }
 
 /// A window position (when it should move) and size.
@@ -239,6 +249,7 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
         let (lo, per, syms) = x.keymap();
         app.keyboard(lo, per, syms);
     }
+    app.opened(&mut x);
     x.map()?;
     let widget = o.kind != Kind::Normal;
     let wake = waker().0;
@@ -265,6 +276,10 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
     let mut tiles: Vec<Rect> = Vec::with_capacity(64);
     loop {
         while let Some(ev) = x.c.poll_for_event()? {
+            if let Some(r) = app.event(&mut x, &ev) {
+                redraw = redraw.max(r);
+                continue;
+            }
             match ev {
                 Event::Expose(e) if e.count == 0 => redraw = Redraw::Full,
                 Event::ConfigureNotify(e) if e.window == x.win => {

@@ -10,6 +10,15 @@ on NIRUKIT:
   the monospace font's, else the first of `files` that loads).
 - `Text::draw_with`: lay out text like `Text::draw` but hand each covered
   pixel to a closure, to draw into a picture of the app's own.
+- `App::opened`: the window exists and is not mapped yet (more atoms,
+  `XdndAware`, another `WM_CLASS`).
+- `App::event`: every X event reaches the app first; `Some(redraw)` means
+  it was handled and the shell leaves it alone (files dropped on the
+  window, a picture on the CLIPBOARD, keys with their raw modifier state,
+  full screen). Both have defaults that do nothing.
+- Golden images cover NIRUEDITVIEW (42 images: pictures, the gallery,
+  the slideshow, the edit tools, PDFs, the pages view and a form, in three
+  themes).
 
 ## 0.3.0
 
