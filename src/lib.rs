@@ -10,6 +10,9 @@
 //!   single-instance claim.
 //! - [`shell`]: the event loop and the [`shell::App`] trait: damage-only
 //!   redraws, live theme reload, no wake-up while idle.
+//! - [`widgets`]: an immediate-mode widget layer (labels, buttons, check
+//!   boxes, drop-downs, text fields, scroll regions, a modal layer) and
+//!   [`widgets::Widgets`], which runs such a program in the event loop.
 //! - [`app`]: the program's name and what follows from it (trace switch,
 //!   cache folder, request property). Call [`app::init`] first in `main`.
 //!
@@ -22,6 +25,7 @@ pub mod pixfont;
 pub mod shell;
 pub mod text;
 pub mod theme;
+pub mod widgets;
 pub mod x;
 
 /// The NIRUKIT version, for `--version` lines.

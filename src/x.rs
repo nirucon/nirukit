@@ -44,6 +44,9 @@ pub struct Atoms {
     pub net_wm_desktop: Atom,
     pub net_supporting_wm_check: Atom,
     pub motif_wm_hints: Atom,
+    pub clipboard: Atom,
+    pub targets: Atom,
+    pub sel_prop: Atom,
 }
 
 struct Shm {
@@ -56,6 +59,8 @@ struct Shm {
 pub enum Pointer {
     Arrow,
     Hand,
+    /// The I-beam over editable text.
+    Text,
 }
 
 pub struct X {
@@ -71,7 +76,7 @@ pub struct X {
     min_keycode: u8,
     per: u8,
     keysyms: Vec<u32>,
-    cursors: [u32; 2],
+    cursors: [u32; 3],
     pointer: Pointer,
 }
 
@@ -118,6 +123,9 @@ impl X {
             "_NET_WM_DESKTOP",
             "_NET_SUPPORTING_WM_CHECK",
             "_MOTIF_WM_HINTS",
+            "CLIPBOARD",
+            "TARGETS",
+            "_NIRUKIT_SELECTION",
         ];
         let cookies: Vec<_> = names
             .iter()
@@ -146,6 +154,9 @@ impl X {
             net_wm_desktop: g[15],
             net_supporting_wm_check: g[16],
             motif_wm_hints: g[17],
+            clipboard: g[18],
+            targets: g[19],
+            sel_prop: g[20],
         };
         let win = c.generate_id()?;
         let mut events = EventMask::EXPOSURE
@@ -384,6 +395,86 @@ impl X {
             EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
             ev,
         )?;
+        self.c.flush()?;
+        Ok(())
+    }
+
+    /// Own the CLIPBOARD so other programs can paste our text.
+    pub fn own_clipboard(&self) -> Res<()> {
+        self.c
+            .set_selection_owner(self.win, self.atoms.clipboard, x11rb::CURRENT_TIME)?;
+        self.c.flush()?;
+        Ok(())
+    }
+
+    /// Ask the CLIPBOARD owner for UTF-8 text; the answer comes as a
+    /// SelectionNotify, read with [`X::take_selection`].
+    pub fn request_clipboard(&self) -> Res<()> {
+        self.c.convert_selection(
+            self.win,
+            self.atoms.clipboard,
+            self.atoms.utf8,
+            self.atoms.sel_prop,
+            x11rb::CURRENT_TIME,
+        )?;
+        self.c.flush()?;
+        Ok(())
+    }
+
+    /// The text a SelectionNotify delivered (up to 4 MiB), deleted after
+    /// reading.
+    pub fn take_selection(&self) -> Option<String> {
+        let r = self
+            .c
+            .get_property(
+                true,
+                self.win,
+                self.atoms.sel_prop,
+                AtomEnum::ANY,
+                0,
+                1 << 20,
+            )
+            .ok()?
+            .reply()
+            .ok()?;
+        (!r.value.is_empty()).then(|| String::from_utf8_lossy(&r.value).into_owned())
+    }
+
+    /// Answer a paste request with plain text (TARGETS, UTF8_STRING and
+    /// STRING); anything else is refused.
+    pub fn answer_text(&self, e: &SelectionRequestEvent, text: &str) -> Res<()> {
+        let a = &self.atoms;
+        let mut prop = if e.property == x11rb::NONE {
+            e.target
+        } else {
+            e.property
+        };
+        if e.target == a.targets {
+            let t = [a.targets, a.utf8, u32::from(AtomEnum::STRING)];
+            self.c
+                .change_property32(PropMode::REPLACE, e.requestor, prop, AtomEnum::ATOM, &t)?;
+        } else if e.target == a.utf8 || e.target == u32::from(AtomEnum::STRING) {
+            self.c.change_property8(
+                PropMode::REPLACE,
+                e.requestor,
+                prop,
+                e.target,
+                text.as_bytes(),
+            )?;
+        } else {
+            prop = x11rb::NONE;
+        }
+        let ev = SelectionNotifyEvent {
+            response_type: SELECTION_NOTIFY_EVENT,
+            sequence: 0,
+            time: e.time,
+            requestor: e.requestor,
+            selection: e.selection,
+            target: e.target,
+            property: prop,
+        };
+        self.c
+            .send_event(false, e.requestor, EventMask::NO_EVENT, ev)?;
         self.c.flush()?;
         Ok(())
     }
@@ -642,16 +733,16 @@ impl X {
     }
 }
 
-fn make_cursors(c: &RustConnection) -> [u32; 2] {
-    let mut out = [0u32; 2];
+fn make_cursors(c: &RustConnection) -> [u32; 3] {
+    let mut out = [0u32; 3];
     let Ok(font) = c.generate_id() else {
         return out;
     };
     if c.open_font(font, b"cursor").is_err() {
         return out;
     }
-    // left_ptr and hand2 of the cursor font.
-    for (i, glyph) in [68u16, 60].into_iter().enumerate() {
+    // left_ptr, hand2 and xterm of the cursor font.
+    for (i, glyph) in [68u16, 60, 152].into_iter().enumerate() {
         if let Ok(cur) = c.generate_id() {
             if c.create_glyph_cursor(
                 cur,

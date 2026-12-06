@@ -88,6 +88,18 @@ pub trait App {
     /// The next paint calls cover the whole window (else only what `dirty`
     /// listed): the place to forget what a full redraw rebuilds.
     fn full_redraw(&mut self) {}
+    /// Text to put on the CLIPBOARD (taken once; the shell answers pastes).
+    fn take_copy(&mut self) -> Option<String> {
+        None
+    }
+    /// True once to ask the CLIPBOARD owner for text ([`App::pasted`]).
+    fn take_paste(&mut self) -> bool {
+        false
+    }
+    /// Text arrived from the CLIPBOARD.
+    fn pasted(&mut self, _text: &str) -> Redraw {
+        Redraw::None
+    }
     /// True once to ask the window manager to raise and focus the window.
     fn take_raise(&mut self) -> bool {
         false
@@ -243,6 +255,8 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
     let mut obscured = false;
     let mut was_visible = false;
     let mut title = String::new();
+    // What this window offers on the CLIPBOARD while it owns it.
+    let mut clip_text = String::new();
     let mut frames = 0u32;
     let mut tiles_sent = 0u32;
     let mut fps_at = Instant::now();
@@ -327,6 +341,17 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
                         return Ok(());
                     }
                 }
+                Event::SelectionNotify(e) => {
+                    if e.property != x11rb::NONE {
+                        if let Some(t) = x.take_selection() {
+                            redraw = redraw.max(app.pasted(&t));
+                        }
+                    }
+                }
+                Event::SelectionRequest(e) => {
+                    let _ = x.answer_text(&e, &clip_text);
+                }
+                Event::SelectionClear(e) if e.selection == x.atoms.clipboard => clip_text.clear(),
                 Event::PropertyNotify(e) if e.window == x.root && e.atom == theme_atom => {
                     reload = Some(Instant::now());
                 }
@@ -357,6 +382,13 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
         }
         if app.take_raise() {
             let _ = x.activate();
+        }
+        if let Some(t) = app.take_copy() {
+            clip_text = t;
+            let _ = x.own_clipboard();
+        }
+        if app.take_paste() {
+            let _ = x.request_clipboard();
         }
         if let Some((pos, gw, gh)) = app.take_geometry() {
             x.move_resize(pos, gw, gh);

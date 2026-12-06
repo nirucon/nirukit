@@ -12,11 +12,12 @@ each app.
 | `theme` | The live NIRUX theme, read the way NIRUWM reads it. |
 | `x` | The window, shared-memory upload, the keyboard map, the single-instance claim. |
 | `shell` | The event loop and the `App` trait: damage-only redraws, live theme reload, no wake-up while idle. |
+| `widgets` | Immediate-mode widgets (buttons, drop-downs, text fields, scroll regions, a modal layer) painted from a display list; `Widgets` runs them in the event loop. |
 | `app` | The program's name and what follows from it: `NAME_TRACE`, `NAME_TIMING`, `_NAME_OPEN`, `~/.cache/name`. |
 
 ```toml
 [dependencies]
-nirukit = { git = "https://github.com/nirucon/nirukit", tag = "v0.2.0" }
+nirukit = { git = "https://github.com/nirucon/nirukit", tag = "v0.3.0" }
 ```
 
 ```rust
@@ -28,7 +29,7 @@ fn main() {
 
 ## Apps on NIRUKIT
 
-NIRUSETTINGS, NIRUSTORE, NIRUSYS and NIRUSID. The other GUI apps follow in the order
+NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC and NIRUGAME. The other GUI apps follow in the order
 of the NIRUX roadmap (phase 2).
 
 ## Golden images
@@ -44,6 +45,10 @@ both in a private Xvfb must match:
   still fake computer; only the clock and uptime digits may differ.
 - NIRUSID: 24 views (library, folder, search, help, settings, the lists)
   in three themes with the test tunes.
+- NIRUSEC: every view, the firewall scrolled and a drop-down open, in three
+  themes, with the test-only fixture helper (27 images).
+- NIRUGAME: the library views with box art, in three themes, from a fake
+  game library (15 images).
 
 A binary may not grow by more than 10 %.
 

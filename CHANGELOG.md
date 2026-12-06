@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+What NIRUSEC and NIRUGAME need, again without changing anything for the
+apps already on NIRUKIT:
+
+- `widgets`: the immediate-mode widget layer of the tools ported from egui
+  (labels, buttons, check boxes, radio buttons, drop-downs, text fields,
+  sections, scroll regions, tooltips, a modal layer, ARGB images). A frame
+  ends in a display list (`Display`) that is painted tile by tile.
+  `Widgets` runs a `WidgetApp` in the NIRUKIT event loop.
+- The CLIPBOARD in `x` (own, request, answer TARGETS / UTF8_STRING /
+  STRING) and in `shell` (`App::take_copy`, `App::take_paste`,
+  `App::pasted`).
+- `Pointer::Text`, the I-beam over text fields.
+- Golden images and the downstream check cover NIRUSEC (27 images) and
+  NIRUGAME (15 images).
+
 ## 0.2.0
 
 What NIRUSID needs, all optional for the apps already on NIRUKIT (every
