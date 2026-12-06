@@ -49,6 +49,9 @@ both in a private Xvfb must match:
   themes, with the test-only fixture helper (27 images).
 - NIRUGAME: the library views with box art, in three themes, from a fake
   game library (15 images).
+- NIRUPRODRIVE: sign-in, the Drive, a row's menu, the unlink question,
+  Transfers, Backup and the add-a-folder field in three themes, from the
+  stand-in for the Proton Drive CLI with fixed dates (27 images).
 
 A binary may not grow by more than 10 %.
 

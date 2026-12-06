@@ -195,6 +195,21 @@ fn read_toml(path: &Path) -> Option<toml::Value> {
         .ok()
 }
 
+/// NIRUWM's `font_size` (points, 8 to 40) from `niruwm/config.toml` under
+/// `base`: for apps that scale their whole layout by it rather than take
+/// [`Theme::font_px`].
+pub fn configured_font_size(base: &Path) -> Option<f32> {
+    font_size_of(&read_toml(&base.join("niruwm/config.toml"))?)
+}
+
+fn font_size_of(v: &toml::Value) -> Option<f32> {
+    let s = v.get("font_size")?;
+    s.as_float()
+        .or_else(|| s.as_integer().map(|i| i as f64))
+        .map(|f| f as f32)
+        .filter(|f| (8.0..=40.0).contains(f))
+}
+
 /// The directory to watch for theme changes.
 pub fn watch_dirs() -> Vec<PathBuf> {
     let base = config_home().join("niruwm");
@@ -264,13 +279,7 @@ pub fn load_from(base: &Path, root: Option<&str>) -> Theme {
         }
     }
     derive(&mut palette);
-    let font_size = config.as_ref().and_then(|v| {
-        let s = v.get("font_size")?;
-        s.as_float()
-            .or_else(|| s.as_integer().map(|i| i as f64))
-            .map(|f| f as f32)
-            .filter(|f| (8.0..=40.0).contains(f))
-    });
+    let font_size = config.as_ref().and_then(font_size_of);
     let font_path = config.as_ref().and_then(|v| {
         let p = v.get("font_path")?.as_str()?;
         let p = p
@@ -340,6 +349,7 @@ mod tests {
         assert_eq!(t.palette.accent, 0xff8800);
         assert_eq!(t.palette.error, 0xaa0000);
         assert_eq!(t.font_px, 15.0);
+        assert_eq!(configured_font_size(&d), Some(12.0));
         std::fs::remove_dir_all(d).unwrap();
     }
 }

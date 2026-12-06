@@ -4,11 +4,12 @@
 #
 #   tools/golden.sh APP CHECKOUT BINARY OUT_DIR [DISPLAY_NUMBER]
 #
-# APP is nirusettings, nirustore, nirusys, nirusid, nirusec or nirugame.
+# APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame or
+# niruprodrive.
 # The first two use the screenshot runs of their own tests/xvfb.sh
 # (fixtures, offline); the others have recipes in golden/ (a still fake
-# computer, the test tunes, the fixture helper, a fake game library), each
-# in three themes. Compare two runs
+# computer, the test tunes, the fixture helper, a fake game library, a
+# stand-in for the Proton Drive CLI), each in three themes. Compare two runs
 # with tools/golden-compare.py; tools/downstream.sh does both for a change.
 set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,6 +21,7 @@ nirustore) cd "$SRC" && NIRUSTORE_SHOTS=$OUT sh tests/xvfb.sh "$BIN" $N >"$OUT.l
 nirusid) sh "$HERE/golden/nirusid.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirugame) sh "$HERE/golden/nirugame.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirusec) sh "$HERE/golden/nirusec.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
+niruprodrive) sh "$HERE/golden/niruprodrive.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirusys) sh "$HERE/golden/nirusys.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 *) echo "golden: no recipe for $APP" >&2; exit 2 ;;
 esac || { echo "golden: $APP run failed:" >&2; tail -20 "$OUT.log" >&2; exit 1; }

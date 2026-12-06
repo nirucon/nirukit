@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (fm-niruprodrive)
+
+What NIRUPRODRIVE needs, without changing anything for the apps already on
+NIRUKIT:
+
+- `theme::configured_font_size(base)`: NIRUWM's `font_size` in points, for
+  an app that scales its whole layout by it rather than take
+  `Theme::font_px`. `load_from` reads the size the same way as before.
+- Golden images of NIRUPRODRIVE (`golden/niruprodrive.sh`, also a recipe in
+  `tools/golden.sh`): sign-in, waiting for the browser, the Drive (top and a
+  folder with a public link), the unlink question, a row's menu, Transfers,
+  Backup and the add-a-folder field, in three themes, from the stand-in for
+  the Proton Drive CLI with fixed dates (27 images).
+
 ## 0.3.0
 
 What NIRUSEC and NIRUGAME need, again without changing anything for the
