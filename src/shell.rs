@@ -390,6 +390,7 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
         None => X::open(&spec)?,
     };
     let request_atom = x.claim(o.claim, request_prop())?;
+    let mut ui_scale = crate::look::detect_scale(&x.c, x.screen_no());
     app.wm_name(x.wm_name());
     let mut theme: Theme = theme::load(x.root_theme().as_deref());
     let mut text = Text::new(theme.font_path.as_deref())?;
@@ -553,6 +554,19 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
                 }
                 Event::PropertyNotify(e) if e.window == x.root && e.atom == theme_atom => {
                     reload = Some(Instant::now());
+                }
+                Event::PropertyNotify(e)
+                    if e.window == x.root
+                        && e.atom
+                            == u32::from(x11rb::protocol::xproto::AtomEnum::RESOURCE_MANAGER) =>
+                {
+                    // Xft.dpi may have changed: every dimension follows.
+                    let s = crate::look::detect_scale(&x.c, x.screen_no());
+                    if s != ui_scale {
+                        ui_scale = s;
+                        app.resize(w, h);
+                        redraw = Redraw::Full;
+                    }
                 }
                 Event::PropertyNotify(e) if e.window == x.win && Some(e.atom) == request_atom => {
                     if let Some(what) = x.take_string(e.atom) {

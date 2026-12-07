@@ -690,7 +690,8 @@ impl Text {
 /// The most subpixel masks kept ([`Text::draw_subpixel`]).
 const SUB_CACHE: usize = 8192;
 
-const MONO: &str = "JetBrainsMono Nerd Font,JetBrains Mono,DejaVu Sans Mono:style=Regular";
+pub(crate) const MONO: &str =
+    "JetBrainsMono Nerd Font,JetBrains Mono,DejaVu Sans Mono:style=Regular";
 const SYMBOLS: &str = "DejaVu Sans,Noto Sans Symbols2,Noto Sans";
 
 /// Map a font file read-only for the life of the program. A file already

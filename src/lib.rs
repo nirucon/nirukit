@@ -24,6 +24,11 @@
 //!   [`widgets::Widgets`], which runs such a program in the event loop.
 //! - `retro` (cargo feature `retro`): the SID, CAVA, quote and text parts
 //!   NIRULOCK and NIRUSCREENSAVER share.
+//! - [`keys`]: the suite's in-app key standard (`?`/`F1` help, `Esc`
+//!   closes the top layer, `Ctrl+Q`/`Ctrl+W`, `/`/`Ctrl+F` find), an app's
+//!   key table and the help overlay drawn from it.
+//! - [`look`]: the shared look: font patterns, the HiDPI scale, the focus
+//!   ring, toasts, cards, empty states and error lines.
 //! - [`app`]: the program's name and what follows from it (trace switch,
 //!   cache folder, request property). Call [`app::init`] first in `main`.
 //!
@@ -35,6 +40,8 @@ pub mod canvas;
 pub mod clip;
 #[cfg(any(test, not(feature = "toml")))]
 mod flat_toml;
+pub mod keys;
+pub mod look;
 pub mod overlay;
 pub mod pixfont;
 #[cfg(feature = "retro")]

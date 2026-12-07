@@ -1010,12 +1010,14 @@ impl Ui<'_> {
     fn focus_ring(&mut self, id: Id, r: Rect) {
         if self.st.focus == Some(id) && self.st.focus_visible {
             let c = self.pal.accent;
+            // The suite's focus ring (`look`): the same gap, radius and width.
+            use crate::look::{px, FOCUS_RING_RADIUS, FOCUS_RING_WIDTH};
             self.out().push(Cmd::Box {
-                r: Rect::new(r.x - 2, r.y - 2, r.w + 4, r.h + 4),
-                rad: 5,
+                r: crate::look::focus_ring_rect(r),
+                rad: px(FOCUS_RING_RADIUS),
                 fill: None,
                 stroke: c,
-                width: 2,
+                width: px(FOCUS_RING_WIDTH),
             });
         }
     }

@@ -1,5 +1,65 @@
 # Changelog
 
+## Unreleased (p5-kit): 0.6.0
+
+One key standard and one look across the suite (NIRUX roadmap phase 5).
+All additive: nothing that 0.5.0 had changes its signature, and at scale 1
+nothing changes its pixels.
+
+### `keys`: the in-app key standard
+
+- The standard keys every app answers the same way: `?` and `F1` show the
+  keys, `Esc` closes the top layer (a pop-up, the search, a dialog, then the
+  window of a transient app), `Ctrl+Q` quits, `Ctrl+W` closes the window
+  (quits a single-window app), `/` and `Ctrl+F` find.
+- `Keymap<A>`: an app's key table, each entry with its keys, the app's own
+  action and a line of help, in sections. `Keymap::standard` binds the
+  standard keys to the app's actions with the standard help text;
+  `Keymap::bind("F2, Ctrl+R", ..)` takes several keys, so the keys an app
+  had before the standard stay as aliases (a `~` before a key hides it
+  from the help). `lookup` says what a key event means, `keys_for` and
+  `key_for` give the keys of an action for a hint, `help` the table for
+  the overlay, `problems` the keys that cannot be read or are bound twice
+  (for an app's test).
+- `Chord` (`parse`, `matches`, `label`): `Ctrl+Shift+N`, `?`, `F1`, `Esc`.
+  A typed character matches whatever Shift took to type it (`?` on any
+  layout); Super is never an in-app key.
+- `Help`: the help overlay drawn from the key table (so the help and the
+  bindings cannot drift apart): a card in the middle of the window, every
+  key taken while it is open, `Esc`, `?`, `F1`, `q` or a click outside
+  closes it, it scrolls when the window is short.
+- `keys::sym`: the keysyms the standard and most apps name.
+
+### `look`: one look
+
+- Fonts: `MONO_PATTERN` (the suite's monospace font, as before) and
+  `SANS_PATTERN`, with `look::mono()` and `look::sans()`.
+- HiDPI: `look::scale()`, `px()` and `pxf()`: the factor of every
+  dimension. `NIRU_UI_SCALE` (0.75 to 2.5, `1` turns it off), else
+  `ui_scale` at the top of `~/.config/niruwm/appearance.toml` (a number,
+  or `"auto"` for the monitor's physical size from RandR, rounded to a
+  quarter), else `Xft.dpi` / 96, else 1: the rule NIRUBAR and NIRULAUNCHER
+  already follow, plus the setting. The shell finds it at start and again
+  when the X resources change (the app gets `resize` and a full redraw);
+  an app with its own event loop calls `look::detect_scale`. The physical
+  size is used only when asked for, so a laptop does not change its look
+  by itself.
+- The focus ring (`focus_ring`, `focus_ring_rect` and its constants), the
+  card (`card`), the toast (`toast`, `toast_rect`, `toast_bounds`, `Tone`,
+  `toast_duration`: bottom centre, the same everywhere), empty states
+  (`empty_state`, `empty_text`: "No notes yet: press Ctrl+N to write
+  one") and errors (`could_not`, `Problem`: "Could not save the note: no
+  space left on device. Free some space and try again."). The widget
+  layer's focus ring uses the same constants (scaled).
+- `cargo run --example look -- OUT_DIR` draws the help overlay, a toast,
+  an empty state and the focus ring in three themes, to look at a change.
+
+### Keyboard layout and the CLIPBOARD
+
+Already in 0.5.0 and unchanged: the shell reads the keyboard map again on
+`MappingNotify` (a layout change) and tells the app (`App::keyboard`), and
+the CLIPBOARD and every selection go with INCR both ways.
+
 ## 0.5.0
 
 What NIRUBAR, NIRUNOTIFY, NIRULAUNCHER, NIRULOGIN, NIRULOCK,
