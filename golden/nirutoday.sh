@@ -69,7 +69,7 @@ SUMMARY:Dentist
 END:VEVENT
 END:VCALENDAR
 EOF
-Xvfb "$D" -screen 0 1920x1080x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1920x1080x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

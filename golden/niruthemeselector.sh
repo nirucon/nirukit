@@ -93,7 +93,7 @@ chmod 755 "$FX/niructl"
 export NTS_FX=$FX NIRUTHEMESELECTOR_NIRUCTL=$FX/niructl
 find "$ROOT" -exec touch -h -m -d '2026-03-14 09:26:53' {} +
 
-Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

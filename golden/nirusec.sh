@@ -20,7 +20,7 @@ export NIRUSEC_HELPER=$SRC/tests/gui/fixture-helper NIRUSEC_TEST_STATE_DIR=$SB/t
 export NIRUSEC_TEST_PROBES=$SRC/tests/gui/golden-probes.json NIRUSEC_TEST_NOW=1764003600
 mkdir -p "$HOME" "$XDG_CONFIG_HOME/niruwm" "$SB/tx" "$OUT"
 unset DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY || true
-Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

@@ -18,7 +18,7 @@ chmod 700 "$XDG_RUNTIME_DIR"
 unset DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY || true
 export NIRUSYS_ROOT="$SB/root" XDG_CURRENT_DESKTOP=NIRUWM PATH="$SB/bin:$PATH" TZ=UTC
 python3 "$SRC/tests/fake-root.py" "$NIRUSYS_ROOT" "$HOME" "$SB/bin"
-Xvfb "$D" -screen 0 2560x1440x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 2560x1440x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

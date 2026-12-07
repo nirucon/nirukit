@@ -20,7 +20,7 @@ python3 "$SRC/tests/make-sid.py" "$HOME/Music/SID"
 printf 'audio = "cat > /dev/null"\n' > "$XDG_CONFIG_HOME/nirusid/config.toml"
 printf '#!/bin/sh\nexit 0\n' > "$SB/bin/nirudemo"; chmod +x "$SB/bin/nirudemo"
 export PATH="$SB/bin:$PATH"
-Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

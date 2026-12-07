@@ -85,7 +85,7 @@ export NW_FX=$FX NIRUWALLPAPER_NIRUCTL=$FX/niructl NIRU_RANDR_EMU=$FX/screens
 find "$ROOT" -exec touch -h -m -d '2026-03-14 09:26:53' {} +
 touch -h -m -d '2026-03-15 10:00:00' "$HOME/Downloads/holiday.png"
 
-Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

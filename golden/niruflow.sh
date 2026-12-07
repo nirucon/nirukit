@@ -10,7 +10,7 @@
 set -eu
 BIN=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); OUT=$3
 N=${4:-188}; D=:$N
-SB=${NIRUFLOW_GOLDEN_SB:-/dev/shm/niruflow-golden}
+SB=${GOLDEN_ROOT:-${NIRUFLOW_GOLDEN_SB:-/dev/shm/niruflow-golden}}
 rm -rf "$SB"; mkdir -p "$SB"; PIDS=""
 cleanup() { for p in $PIDS; do kill "$p" 2>/dev/null || true; done; rm -rf "$SB"; }
 trap cleanup EXIT INT TERM
@@ -26,7 +26,7 @@ fixture "$HOME/media/song.flac" 2097152
 fixture "$HOME/Downloads/old.zip" 716800
 fixture "$HOME/Downloads/note.txt" 1200
 unset DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY || true
-Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

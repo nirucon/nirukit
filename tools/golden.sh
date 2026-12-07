@@ -5,15 +5,12 @@
 #   tools/golden.sh APP CHECKOUT BINARY OUT_DIR [DISPLAY_NUMBER]
 #
 # APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame,
-# niruprodrive, nirutoday, nirufm, niruflow or nirueditview.
-# niruprodrive, nirutoday, nirufm, niruflow, nirueditview, nirulock or
-# niruscreensaver.
-# niruprodrive, nirutoday, nirufm, niruflow, nirueditview or nirudisplay.
-# niruprodrive, nirutoday, nirufm, niruflow, nirueditview,
-# niruthemeselector or niruwallpaper.
-# niruprodrive, nirutoday, nirufm, niruflow, nirueditview or nirudictate.
-# APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame or
-# niruflow.
+# niruprodrive, nirutoday, nirufm, niruflow, nirueditview, nirulock,
+# niruscreensaver, nirudisplay, nirudictate, niruthemeselector or
+# niruwallpaper. DISPLAY_NUMBER is the private Xvfb's display; the recipes in
+# golden/ start it with -noreset. GOLDEN_ROOT, when set, is the sandbox of the
+# recipes that need a fixed path (it shows on screen): give two runs that
+# are compared the same one, and parallel runs different ones.
 # The first two use the screenshot runs of their own tests/xvfb.sh
 # (fixtures, offline); the others have recipes in golden/ (a still fake
 # computer, the test tunes, the fixture helper, a fake game library, a

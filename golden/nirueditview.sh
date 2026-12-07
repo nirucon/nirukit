@@ -26,7 +26,7 @@ ffmpeg -loglevel error -f lavfi -i "color=c=blue:size=300x200" -frames:v 1 "$P/a
 python3 "$SRC/tests/make-pdf.py" "$DOCS/text.pdf"
 python3 "$SRC/tests/make-form.py" "$DOCS/apply.pdf"
 touch -d '2025-06-01 12:00:00' "$P"/* "$DOCS"/*
-Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

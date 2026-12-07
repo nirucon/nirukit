@@ -24,6 +24,8 @@ jobs:
         run: cargo test
       - name: Clippy and tests with the retro feature
         run: cargo clippy --all-targets --features retro -- -D warnings && cargo test --features retro
+      - name: Clippy and tests without the toml feature (the small theme parser)
+        run: cargo clippy --all-targets --no-default-features -- -D warnings && cargo test --no-default-features
       - name: Scripts
         run: sh -n tools/golden.sh && sh -n tools/downstream.sh && for f in golden/*.sh; do sh -n "$f" || exit 1; done
 
@@ -34,10 +36,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.85
       - uses: Swatinem/rust-cache@v2
       - name: Build on the oldest supported Rust
-        run: cargo build && cargo build --features retro
+        run: cargo build && cargo build --features retro && cargo build --no-default-features
 
   # The apps that use NIRUKIT, built with their pinned NIRUKIT and with this
-  # change; their tests and golden images must agree.
+  # change; their tests and golden images must agree. The six apps listed
+  # in DOWNSTREAM_UNMIGRATED move to NIRUKIT with 0.5.0: until their main
+  # depends on NIRUKIT the run reports them as SKIP (their migration
+  # branches were checked against this NIRUKIT before the release); from
+  # the release that bumps their main on, they are checked like the others.
   downstream:
     runs-on: ubuntu-latest
     steps:
@@ -88,6 +94,30 @@ jobs:
         with:
           repository: nirucon/niruflow
           path: apps/niruflow
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirulock
+          path: apps/nirulock
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/niruscreensaver
+          path: apps/niruscreensaver
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirudisplay
+          path: apps/nirudisplay
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirudictate
+          path: apps/nirudictate
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/niruthemeselector
+          path: apps/niruthemeselector
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/niruwallpaper
+          path: apps/niruwallpaper
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -103,13 +133,23 @@ jobs:
             apps/niruprodrive
             apps/nirutoday
             apps/niruflow
+            apps/nirulock
+            apps/niruscreensaver
+            apps/nirudisplay
+            apps/nirudictate
+            apps/niruthemeselector
+            apps/niruwallpaper
       - name: Test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xdotool x11-utils xclip ffmpeg python3-pil fonts-dejavu-core fontconfig \
-            fonts-liberation libsidplayfp-dev pkg-config g++ imagemagick poppler-utils shared-mime-info
+            fonts-liberation libsidplayfp-dev pkg-config g++ imagemagick poppler-utils shared-mime-info \
+            libpam0g-dev cmake picom x11-xkb-utils procps
       - name: Build, test and compare the apps
-        run: DOWNSTREAM_WORK="$RUNNER_TEMP/downstream" sh nirukit/tools/downstream.sh apps
+        env:
+          DOWNSTREAM_WORK: ${{ runner.temp }}/downstream
+          DOWNSTREAM_UNMIGRATED: nirulock niruscreensaver nirudisplay nirudictate niruthemeselector niruwallpaper
+        run: sh nirukit/tools/downstream.sh apps
       - name: Keep the golden images of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
@@ -120,5 +160,6 @@ jobs:
             ${{ runner.temp }}/downstream/*.golden
             ${{ runner.temp }}/downstream/*.golden.log
             ${{ runner.temp }}/downstream/*.diff
+            ${{ runner.temp }}/downstream/*.log
           retention-days: 1
           if-no-files-found: ignore

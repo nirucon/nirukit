@@ -60,7 +60,7 @@ python3 -c 'import sys; b=bytearray(0x7c); b[0:4]=b"PSID"; b[0x16:0x1e]=b"Comman
     "$XDG_DATA_HOME/nirugame/music/commando.sid"
 export TZ=UTC
 unset DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY || true
-Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

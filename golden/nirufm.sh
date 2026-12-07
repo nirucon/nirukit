@@ -52,7 +52,7 @@ PY
 find "$ROOT/home" -exec touch -h -m -d '2026-03-14 09:26:53' {} +
 find "$ROOT/home" -exec touch -h -a -d '2030-01-01 00:00:00' {} +
 
-Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D"
 sleep 1

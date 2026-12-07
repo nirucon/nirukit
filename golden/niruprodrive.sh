@@ -19,7 +19,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 mkdir -p "$OUT"
 unset DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY || true
-Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 PIDS="$PIDS $!"
 export DISPLAY="$D" TZ=UTC NIRUPRODRIVE_CLI="$SRC/tests/fake-proton-drive"
 sleep 1
