@@ -101,6 +101,31 @@ feature compiles none of it.
   which they place at random), c64 and photos).
   Both fix the clock face at 12:00 through `TZ` (no sound server, reduced
   motion, one fixed quote).
+## Unreleased (display)
+
+What NIRUDISPLAY needs, all additive: nothing changes for the apps already
+on NIRUKIT.
+
+- `Text::draw_subpixel`: text laid out like `Text::draw`, but each glyph
+  at its exact pen position (to a sixteenth of a pixel, masks cached per
+  character, size and sixteenth) instead of a whole pixel: the look of an
+  app that rasterised whole strings with `ab_glyph`.
+- `Text::has(c)`: whether the font or its symbol fallback can draw `c`
+  (a check mark falls back to plain text on a font without one), and
+  `Text::descent(size)`, the font's descent, for a text box as tall as
+  the old one.
+- `Pointer::Move`: the four-way arrow (fleur) over something that can be
+  dragged around; the cursor is made with the others at the start.
+- The `toml` feature (default, so nothing changes for the other apps): an
+  app without it (`default-features = false`) reads the theme files with a
+  small parser of the TOML subset they use (`flat_toml`: tables, strings,
+  numbers, booleans; arrays, inline tables and multi-line strings are
+  skipped) and is about 200 KB smaller. NIRUDISPLAY has no other use for a
+  TOML parser.
+- Golden images of NIRUDISPLAY (`golden/nirudisplay.sh`, also a recipe in
+  `tools/golden.sh`): 36 images (12 views in three themes) against a still
+  stand-in for `niructl display` with three screens, one rotated, an
+  internal panel, a missing one and three profiles.
 
 ## 0.4.0
 

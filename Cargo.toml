@@ -12,8 +12,14 @@ publish = false
 x11rb = { version = "0.13", features = ["shm"] }
 ab_glyph = "0.2"
 libc = "0.2"
-toml = "0.8"
+toml = { version = "0.8", optional = true }
 
 [features]
-# The retro screen parts of NIRULOCK and NIRUSCREENSAVER (src/retro/).
-retro = ["x11rb/dpms"]
+# The TOML parser for the theme files. An app with no other use for one can
+# leave it out (`default-features = false`): a small parser of the subset
+# the theme files use takes its place, about 200 KB less binary.
+default = ["toml"]
+toml = ["dep:toml"]
+# The retro screen parts of NIRULOCK and NIRUSCREENSAVER (src/retro/); the
+# quote files are TOML, so it brings the toml feature.
+retro = ["toml", "x11rb/dpms"]

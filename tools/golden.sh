@@ -8,6 +8,7 @@
 # niruprodrive, nirutoday, nirufm, niruflow or nirueditview.
 # niruprodrive, nirutoday, nirufm, niruflow, nirueditview, nirulock or
 # niruscreensaver.
+# niruprodrive, nirutoday, nirufm, niruflow, nirueditview or nirudisplay.
 # APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame or
 # niruflow.
 # The first two use the screenshot runs of their own tests/xvfb.sh
@@ -34,6 +35,7 @@ nirutoday) sh "$HERE/golden/nirutoday.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>
 nirueditview) sh "$HERE/golden/nirueditview.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirulock) sh "$HERE/golden/nirulock.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 niruscreensaver) sh "$HERE/golden/niruscreensaver.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
+nirudisplay) sh "$HERE/golden/nirudisplay.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 *) echo "golden: no recipe for $APP" >&2; exit 2 ;;
 esac || { echo "golden: $APP run failed:" >&2; tail -20 "$OUT.log" >&2; exit 1; }
 echo "golden: $APP $(ls "$OUT" | wc -l) images"

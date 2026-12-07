@@ -31,6 +31,8 @@
 pub mod app;
 pub mod canvas;
 pub mod clip;
+#[cfg(any(test, not(feature = "toml")))]
+mod flat_toml;
 pub mod pixfont;
 #[cfg(feature = "retro")]
 pub mod retro;
