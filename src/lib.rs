@@ -21,6 +21,8 @@
 #![allow(dead_code)]
 pub mod app;
 pub mod canvas;
+#[cfg(any(test, not(feature = "toml")))]
+mod flat_toml;
 pub mod pixfont;
 pub mod shell;
 pub mod text;

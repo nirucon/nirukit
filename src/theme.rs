@@ -9,6 +9,11 @@
 //! reports a change in `~/.config/niruwm` or the root property changes.
 use std::path::{Path, PathBuf};
 
+#[cfg(not(feature = "toml"))]
+use crate::flat_toml::Value;
+#[cfg(feature = "toml")]
+use toml::Value;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Palette {
     pub background: u32,
@@ -199,12 +204,11 @@ pub fn parse_hex(s: &str) -> Option<u32> {
         .flatten()
 }
 
-/// A TOML file, or `None` when it is missing or does not parse.
-pub fn read_toml(path: &Path) -> Option<toml::Value> {
-    std::fs::read_to_string(path)
-        .ok()?
-        .parse::<toml::Value>()
-        .ok()
+/// A TOML file, or `None` when it is missing or does not parse. A
+/// `toml::Value`; without the `toml` feature the subset the theme files
+/// use (see `flat_toml`).
+pub fn read_toml(path: &Path) -> Option<Value> {
+    std::fs::read_to_string(path).ok()?.parse::<Value>().ok()
 }
 
 /// NIRUWM's `font_size` (points, 8 to 40) from `niruwm/config.toml` under
@@ -214,7 +218,7 @@ pub fn configured_font_size(base: &Path) -> Option<f32> {
     font_size_of(&read_toml(&base.join("niruwm/config.toml"))?)
 }
 
-fn font_size_of(v: &toml::Value) -> Option<f32> {
+fn font_size_of(v: &Value) -> Option<f32> {
     let s = v.get("font_size")?;
     s.as_float()
         .or_else(|| s.as_integer().map(|i| i as f64))
