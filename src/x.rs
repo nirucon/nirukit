@@ -61,6 +61,8 @@ pub enum Pointer {
     Hand,
     /// The I-beam over editable text.
     Text,
+    /// The four-way arrow over something that can be dragged around.
+    Move,
 }
 
 pub struct X {
@@ -76,7 +78,7 @@ pub struct X {
     min_keycode: u8,
     per: u8,
     keysyms: Vec<u32>,
-    cursors: [u32; 3],
+    cursors: [u32; 4],
     pointer: Pointer,
 }
 
@@ -764,16 +766,16 @@ impl X {
     }
 }
 
-fn make_cursors(c: &RustConnection) -> [u32; 3] {
-    let mut out = [0u32; 3];
+fn make_cursors(c: &RustConnection) -> [u32; 4] {
+    let mut out = [0u32; 4];
     let Ok(font) = c.generate_id() else {
         return out;
     };
     if c.open_font(font, b"cursor").is_err() {
         return out;
     }
-    // left_ptr, hand2 and xterm of the cursor font.
-    for (i, glyph) in [68u16, 60, 152].into_iter().enumerate() {
+    // left_ptr, hand2, xterm and fleur of the cursor font.
+    for (i, glyph) in [68u16, 60, 152, 52].into_iter().enumerate() {
         if let Ok(cur) = c.generate_id() {
             if c.create_glyph_cursor(
                 cur,

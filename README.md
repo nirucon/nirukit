@@ -9,7 +9,7 @@ each app.
 | `canvas` | A tile of the window picture (0x00RRGGBB): clipped fills, lines, blends. |
 | `text` | The suite's monospace font, memory-mapped, cached glyph masks; the `fc-match` answer is cached between starts. |
 | `pixfont` | The 8x8 retro pixel font. |
-| `theme` | The live NIRUX theme, read the way NIRUWM reads it. |
+| `theme` | The live NIRUX theme, read the way NIRUWM reads it. Without the default `toml` feature a small parser of the subset the theme files use reads them (about 200 KB less binary). |
 | `x` | The window, shared-memory upload, the keyboard map, the single-instance claim, the CLIPBOARD. |
 | `shell` | The event loop and the `App` trait: damage-only redraws, live theme reload, no wake-up while idle. |
 | `widgets` | Immediate-mode widgets (buttons, drop-downs, text fields, scroll regions, a modal layer) painted from a display list; `Widgets` runs them in the event loop. |
@@ -66,6 +66,11 @@ both in a private Xvfb must match:
 - NIRUEDITVIEW: a picture with help, details, the gallery, the slideshow,
   light, straighten and crop, the empty window, a PDF with find and the
   pages view, and a form being filled in, in three themes (42 images).
+- NIRUDISPLAY: the screens, help, the keyboard focus, a mode list, another
+  screen selected and moved, the close question, the save-as field, a
+  profile that needs a missing screen, the identify overlay and the compact
+  and too-small layouts, in three themes, against a still stand-in for
+  `niructl display` (36 images).
 
 A binary may not grow by more than 10 %.
 
