@@ -52,6 +52,9 @@ pub struct Text {
     fallback: Option<Option<FontArc>>,
     masks: Map<(char, u32), Option<Mask>>,
     advances: Map<(char, u32), f32>,
+    /// Masks rasterised at a fraction of a pixel ([`Text::draw_subpixel`]):
+    /// (character, size, sixteenths of a pixel).
+    sub: Map<(char, u32, u8), Option<Mask>>,
 }
 
 /// One size of the font: metrics in whole pixels.
@@ -70,6 +73,7 @@ impl Text {
             ascii: Vec::new(),
             masks: Map::default(),
             advances: Map::default(),
+            sub: Map::default(),
         })
     }
 
@@ -84,6 +88,7 @@ impl Text {
             ascii: Vec::new(),
             masks: Map::default(),
             advances: Map::default(),
+            sub: Map::default(),
         })
     }
 
@@ -94,6 +99,19 @@ impl Text {
             ascent: s.ascent().ceil() as i32,
             height: s.height().ceil() as i32,
         }
+    }
+
+    /// How far the font reaches below the baseline at `size`, in pixels
+    /// (negative, as `ab_glyph` gives it).
+    pub fn descent(&self, size: Size) -> f32 {
+        self.font.as_scaled(PxScale::from(size.px)).descent()
+    }
+
+    /// True when the font, or the symbol font it falls back to, has a
+    /// glyph for `c`: a symbol such as a check mark can fall back to plain
+    /// text on a font without it.
+    pub fn has(&mut self, c: char) -> bool {
+        self.font_for(c).glyph_id(c).0 != 0
     }
 
     fn font_for(&mut self, c: char) -> FontArc {
@@ -342,14 +360,60 @@ impl Text {
         (pen - x as f32).ceil() as i32
     }
 
+    /// Lay out `s` like [`Text::draw`] (baseline at `y + size.ascent`) but
+    /// put each glyph at its exact pen position, to a sixteenth of a pixel,
+    /// instead of rounding it to a whole pixel: the look of a program that
+    /// rasterised whole strings with `ab_glyph` (NIRUDISPLAY). The masks
+    /// are cached per character, size and sixteenth. Returns the width.
+    pub fn draw_subpixel(
+        &mut self,
+        cv: &mut Canvas,
+        x: i32,
+        y: i32,
+        s: &str,
+        size: Size,
+        color: u32,
+    ) -> i32 {
+        let mut pen = 0.0f32;
+        let base = y + size.ascent;
+        for c in s.chars() {
+            let whole = pen.floor();
+            let mut step = ((pen - whole) * 16.0).round() as i32;
+            let mut at = whole as i32;
+            if step >= 16 {
+                at += 1;
+                step = 0;
+            }
+            let key = (c, size.px.to_bits(), step as u8);
+            if !self.sub.contains_key(&key) {
+                if self.sub.len() >= SUB_CACHE {
+                    // A bound on memory: odd sizes (an overlay fitted to
+                    // a screen) must not grow it without end.
+                    self.sub.clear();
+                }
+                let m = self.rasterise_at(c, size.px, step as f32 / 16.0);
+                self.sub.insert(key, m);
+            }
+            if let Some(Some(m)) = self.sub.get(&key) {
+                cv.mask(x + at + m.x, base + m.y, m.w, m.h, &m.coverage, color);
+            }
+            pen += self.advance(c, size);
+        }
+        pen.ceil() as i32
+    }
+
     fn rasterise(&mut self, c: char, px: f32) -> Option<Mask> {
+        self.rasterise_at(c, px, 0.0)
+    }
+
+    fn rasterise_at(&mut self, c: char, px: f32, dx: f32) -> Option<Mask> {
         if c == ' ' {
             return None;
         }
         let f = self.font_for(c);
         let glyph = f
             .glyph_id(c)
-            .with_scale_and_position(PxScale::from(px), point(0.0, 0.0));
+            .with_scale_and_position(PxScale::from(px), point(dx, 0.0));
         let outline = f.outline_glyph(glyph)?;
         let b = outline.px_bounds();
         let (w, h) = (b.width().ceil() as i32, b.height().ceil() as i32);
@@ -372,6 +436,9 @@ impl Text {
         })
     }
 }
+
+/// The most subpixel masks kept ([`Text::draw_subpixel`]).
+const SUB_CACHE: usize = 8192;
 
 const MONO: &str = "JetBrainsMono Nerd Font,JetBrains Mono,DejaVu Sans Mono:style=Regular";
 const SYMBOLS: &str = "DejaVu Sans,Noto Sans Symbols2,Noto Sans";
@@ -450,4 +517,36 @@ fn load_font_from(path: Option<&str>, pattern: &str, files: &[&str]) -> Result<F
         tried.push(p.to_string());
     }
     Err(format!("no usable font (tried {})", tried.join(", ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DEJAVU: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
+
+    #[test]
+    fn subpixel_text_starts_like_whole_pixel_text_and_is_as_wide() {
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        let mut t = Text::new(Some(DEJAVU)).unwrap();
+        let size = t.size(13.0);
+        assert!(t.has('a') && t.has('\u{2713}'));
+        assert!(t.descent(size) < 0.0);
+        let (mut a, mut b) = (Canvas::new(80, 20), Canvas::new(80, 20));
+        let wa = t.draw(&mut a, 2, 1, "H", size, 0xffffff);
+        let wb = t.draw_subpixel(&mut b, 2, 1, "H", size, 0xffffff);
+        assert_eq!(wa, wb);
+        // One glyph at the pen's start: the same pixels either way.
+        assert_eq!(a.pixels(), b.pixels());
+        // A string: the second glyph sits at a fraction of a pixel, so the
+        // pictures differ, but both have ink and the same width.
+        let (mut a, mut b) = (Canvas::new(80, 20), Canvas::new(80, 20));
+        let wa = t.draw(&mut a, 2, 1, "HH", size, 0xffffff);
+        let wb = t.draw_subpixel(&mut b, 2, 1, "HH", size, 0xffffff);
+        assert_eq!(wa, wb);
+        assert!(b.pixels().iter().any(|p| *p != 0));
+        assert_ne!(a.pixels(), b.pixels());
+    }
 }
