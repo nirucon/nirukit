@@ -13,3 +13,7 @@ x11rb = { version = "0.13", features = ["shm"] }
 ab_glyph = "0.2"
 libc = "0.2"
 toml = "0.8"
+
+[features]
+# The retro screen parts of NIRULOCK and NIRUSCREENSAVER (src/retro/).
+retro = ["x11rb/dpms"]

@@ -20,6 +20,8 @@
 //! - [`widgets`]: an immediate-mode widget layer (labels, buttons, check
 //!   boxes, drop-downs, text fields, scroll regions, a modal layer) and
 //!   [`widgets::Widgets`], which runs such a program in the event loop.
+//! - `retro` (cargo feature `retro`): the SID, CAVA, quote and text parts
+//!   NIRULOCK and NIRUSCREENSAVER share.
 //! - [`app`]: the program's name and what follows from it (trace switch,
 //!   cache folder, request property). Call [`app::init`] first in `main`.
 //!
@@ -30,6 +32,8 @@ pub mod app;
 pub mod canvas;
 pub mod clip;
 pub mod pixfont;
+#[cfg(feature = "retro")]
+pub mod retro;
 pub mod shell;
 pub mod text;
 pub mod theme;
