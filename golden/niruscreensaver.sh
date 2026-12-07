@@ -14,7 +14,7 @@ set -eu
 BIN=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); OUT=$3
 N=${4:-183}; D=:$N
 SB=$(mktemp -d); XPID=""; SPID=""
-stop_saver() { [ -n "$SPID" ] && { kill -KILL -- "-$SPID" 2>/dev/null || kill -KILL "$SPID" 2>/dev/null || true; wait "$SPID" 2>/dev/null || true; }; SPID=""; }
+stop_saver() { [ -n "$SPID" ] && { kill -KILL "-$SPID" 2>/dev/null || kill -KILL "$SPID" 2>/dev/null || true; wait "$SPID" 2>/dev/null || true; }; SPID=""; }
 cleanup() { stop_saver; [ -n "$XPID" ] && { kill "$XPID" 2>/dev/null || true; wait "$XPID" 2>/dev/null || true; }; rm -rf "$SB"; }
 trap cleanup EXIT INT TERM
 export HOME=$SB/home XDG_CONFIG_HOME=$SB/config XDG_STATE_HOME=$SB/state XDG_DATA_HOME=$SB/data
