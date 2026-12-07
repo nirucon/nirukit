@@ -71,6 +71,11 @@ both in a private Xvfb must match:
   profile that needs a missing screen, the identify overlay and the compact
   and too-small layouts, in three themes, against a still stand-in for
   `niructl display` (36 images).
+- NIRULAUNCHER: the Apps view with and without a query, Actions with and
+  without a query, Keys, Themes, Emoji, Colors, Settings, Manual, Power,
+  Bar and Screensaver, and NIRUPANEL with and without a search, in three
+  themes, with still stand-ins for its providers (45 images); only
+  NIRUPANEL's live clock and SYSTEM card may differ.
 
 A binary may not grow by more than 10 %.
 

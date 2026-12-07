@@ -57,6 +57,18 @@ pub struct Text {
     sub: Map<(char, u32, u8), Option<Mask>>,
 }
 
+/// A glyph's coverage mask from [`Text::glyph`]: `w` x `h` bytes, row by
+/// row, with its top left corner at (`x`, `y`) from the pen on the
+/// baseline.
+#[derive(Clone, Copy, Debug)]
+pub struct Glyph<'a> {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub coverage: &'a [u8],
+}
+
 /// One size of the font: metrics in whole pixels.
 #[derive(Clone, Copy, Debug)]
 pub struct Size {
@@ -90,6 +102,45 @@ impl Text {
             advances: Map::default(),
             sub: Map::default(),
         })
+    }
+
+    /// The cached coverage mask of `c` at `size` (rasterised on first use,
+    /// from the fallback font when the font lacks `c`), placed relative to
+    /// the pen on the baseline; `None` for a glyph without ink such as a
+    /// space. For an app that blends text itself, such as NIRUBAR, which
+    /// uploads each glyph to an X pixmap over a known background.
+    pub fn glyph(&mut self, c: char, size: Size) -> Option<Glyph<'_>> {
+        let m = if (c as u32) < 128 {
+            let slot = self.slot(size);
+            let ci = c as usize;
+            if self.ascii[slot].masks[ci].is_none() {
+                let m = self.rasterise(c, size.px);
+                self.ascii[slot].masks[ci] = Some(m);
+            }
+            self.ascii[slot].masks[ci].as_ref()?.as_ref()?
+        } else {
+            let key = (c, size.px.to_bits());
+            if !self.masks.contains_key(&key) {
+                let m = self.rasterise(c, size.px);
+                self.masks.insert(key, m);
+            }
+            self.masks.get(&key)?.as_ref()?
+        };
+        Some(Glyph {
+            x: m.x,
+            y: m.y,
+            w: m.w,
+            h: m.h,
+            coverage: &m.coverage,
+        })
+    }
+
+    /// True when the font itself, not its symbol fallback, has a glyph for
+    /// `c` (see [`Text::has`]): an app whose text grid is the monospace
+    /// font's picks a plain character over a symbol from the wider
+    /// fallback (NIRULAUNCHER's recent-row mark).
+    pub fn covers(&self, c: char) -> bool {
+        self.font.glyph_id(c).0 != 0
     }
 
     pub fn size(&self, px: f32) -> Size {
@@ -548,5 +599,33 @@ mod tests {
         assert_eq!(wa, wb);
         assert!(b.pixels().iter().any(|p| *p != 0));
         assert_ne!(a.pixels(), b.pixels());
+    }
+
+    #[test]
+    fn a_glyph_mask_is_what_draw_puts_down() {
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        let mut t = Text::new(Some(DEJAVU)).unwrap();
+        let size = t.size(15.0);
+        assert!(t.glyph(' ', size).is_none());
+        for c in ['H', 'g', '\u{00e5}'] {
+            let mut a = Canvas::new(40, 30);
+            t.draw(&mut a, 5, 3, &c.to_string(), size, 0xffffff);
+            let g = t.glyph(c, size).unwrap();
+            let mut b = Canvas::new(40, 30);
+            b.mask(
+                5 + g.x,
+                3 + size.ascent + g.y,
+                g.w,
+                g.h,
+                g.coverage,
+                0xffffff,
+            );
+            assert_eq!(a.pixels(), b.pixels(), "{c}");
+        }
+        // The font's own glyphs, not the symbol fallback's.
+        assert!(t.covers('M') && t.covers('\u{00e5}'));
+        assert!(!t.covers('\u{1f600}'));
     }
 }

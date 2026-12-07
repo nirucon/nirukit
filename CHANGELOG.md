@@ -12,6 +12,26 @@
 - A failed downstream run keeps only the golden images, their logs and the
   diffs (not the app binaries), for one day.
 
+## Unreleased (core2)
+
+What NIRULAUNCHER (and next NIRULOGIN) need, all additive: nothing changes
+for the apps already on NIRUKIT. The display branch's additions are
+cherry-picked here, not written again.
+
+- `Text::glyph(c, size)` and `Glyph`: the cached coverage mask of a
+  character (from the fallback font when the font lacks it), placed from
+  the pen on the baseline, for an app that blends text itself.
+  NIRULAUNCHER uploads each glyph to an X pixmap over a known background.
+  Written to match the core1 branch's work in progress for NIRUBAR
+  (same names and code), so the two should merge as one.
+- `Text::covers(c)`: whether the font itself, not its symbol fallback,
+  has `c` (NIRULAUNCHER's recent-row mark is a plain `+` on a font
+  without `↺`; `Text::has` also counts the fallback).
+- Golden images of NIRULAUNCHER (`golden/nirulauncher.sh`, also a recipe
+  in `tools/golden.sh`): 45 images (13 launcher views and NIRUPANEL with
+  and without a search, in three themes) with still stand-ins for its
+  providers; `GOLDEN_FONT` sets its `font_path`.
+
 ## Unreleased (display)
 
 What NIRUDISPLAY needs, all additive: nothing changes for the apps already
