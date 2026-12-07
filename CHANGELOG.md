@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased (retro)
+
+The roughly 7 900 lines of SID, CAVA, quote and text code that NIRULOCK and
+NIRUSCREENSAVER carried as verbatim copies (kept in step by the saver's
+`tests/twin-drift.sh`) now live here once, behind a cargo feature. Additive:
+nothing changes for the apps already on NIRUKIT, and an app without the
+feature compiles none of it.
+
+- Cargo feature `retro` (`nirukit = { ..., features = ["retro"] }`, adds
+  x11rb's `dpms`) with the module `retro`:
+  - `retro::Surface`: the trait the parts draw through (connection, GC,
+    backing pixmap, depth); each app implements it for its window.
+  - `retro::Error` and `retro::Result`: the error of the parts, as text.
+  - `retro::cava`: the CAVA spectrum (child process, silence pause, DPMS
+    watch, `NIRU_CAVA_TRACE` frame trace) and its LED painter.
+  - `retro::visual`: the panel, spectrum while music plays, quotes otherwise.
+  - `retro::quotes`: the quote collections and their layout; the built-in
+    Havamal and Stoic collections and their `SOURCES.md` are in `quotes/`.
+  - `retro::audio`: the "is music playing" detector.
+  - `retro::music`, `retro::sid`, `retro::reason`: the pause-music player
+    and its settings, SID headers and song lengths, lock reasons.
+  - `retro::palette`: the screen palette.
+  - `retro::text::TextRenderer`: the X11 text renderer of both programs
+    (glyph masks blended on upload), with both programs' extras
+    (`composite` from the saver, `blend_into` and `spaced_width` from the
+    lock).
+  - `retro::sid::audio_info_line` is public outside tests (the saver's tests
+    use it).
+- `pixfont::plain` (text the 8x8 font can show: Swedish and other marked
+  letters lose their marks, typographic quotes and dashes become ASCII,
+  the rest is dropped) and `pixfont::runs` (the lit cells of a text as
+  runs), from NIRULOCK; the glyphs were already the same.
+- The 91 unit tests of the moved modules came along, plus tests for the text
+  renderer's colour helpers; CI runs clippy and the tests with `--features
+  retro` too, and the MSRV job builds it.
+- Golden recipes for NIRULOCK (`golden/nirulock.sh`, 30 images: the lock
+  layouts that use these parts, a typed password, three palettes) and
+  NIRUSCREENSAVER (`golden/niruscreensaver.sh`, 27 images: the clock layouts
+  with quotes and a fixture CAVA, dark and dark-sid (cropped to the line,
+  which they place at random), c64 and photos).
+  Both fix the clock face at 12:00 through `TZ` (no sound server, reduced
+  motion, one fixed quote).
+
 ## 0.4.0
 
 What the file manager family needs (NIRUFM, NIRUEDITVIEW, NIRUPRODRIVE,

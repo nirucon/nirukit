@@ -22,6 +22,8 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Tests
         run: cargo test
+      - name: Clippy and tests with the retro feature
+        run: cargo clippy --all-targets --features retro -- -D warnings && cargo test --features retro
       - name: Scripts
         run: sh -n tools/golden.sh && sh -n tools/downstream.sh && sh -n golden/nirusys.sh && sh -n golden/nirutoday.sh
 
@@ -32,7 +34,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.85
       - uses: Swatinem/rust-cache@v2
       - name: Build on the oldest supported Rust
-        run: cargo build
+        run: cargo build && cargo build --features retro
 
   # The apps that use NIRUKIT, built with their pinned NIRUKIT and with this
   # change; their tests and golden images must agree.
