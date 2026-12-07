@@ -158,6 +158,23 @@ impl Text {
         self.font.as_scaled(PxScale::from(size.px)).descent()
     }
 
+    /// The font's vertical metrics at `size`, unrounded: ascent, descent
+    /// (negative) and line gap, as `ab_glyph` gives them. For an app that
+    /// lays out in fractions of a pixel (NIRULOGIN's banner cells).
+    pub fn v_metrics(&self, size: Size) -> (f32, f32, f32) {
+        let s = self.font.as_scaled(PxScale::from(size.px));
+        (s.ascent(), s.descent(), s.line_gap())
+    }
+
+    /// No symbol fallback: a character the font lacks is drawn as the
+    /// font's own missing-glyph box, and `fc-match` is never run for one.
+    /// For a program that must not start other programs, such as the
+    /// login greeter, and draws only the font it was given.
+    pub fn without_fallback(mut self) -> Self {
+        self.fallback = Some(None);
+        self
+    }
+
     /// True when the font, or the symbol font it falls back to, has a
     /// glyph for `c`: a symbol such as a check mark can fall back to plain
     /// text on a font without it.
@@ -442,7 +459,7 @@ impl Text {
                     // a screen) must not grow it without end.
                     self.sub.clear();
                 }
-                let m = self.rasterise_at(c, size.px, step as f32 / 16.0);
+                let m = self.rasterise_at(c, size.px, step as f32 / 16.0, 0.0);
                 self.sub.insert(key, m);
             }
             if let Some(Some(m)) = self.sub.get(&key) {
@@ -453,18 +470,72 @@ impl Text {
         pen.ceil() as i32
     }
 
-    fn rasterise(&mut self, c: char, px: f32) -> Option<Mask> {
-        self.rasterise_at(c, px, 0.0)
+    /// Lay out `s` from a pen at (`x`, `baseline`), both in fractions of a
+    /// pixel, like [`Text::draw_subpixel`] but also a fraction of a pixel
+    /// down, and hand every covered pixel to `put(x, y, coverage)` like
+    /// [`Text::draw_with`]: the look of a program that put each `ab_glyph`
+    /// outline at its exact position on a picture of its own (NIRULOGIN).
+    /// Masks are cached per character, size and sixteenth of a pixel each
+    /// way. Returns the advance, unrounded.
+    pub fn draw_subpixel_with(
+        &mut self,
+        x: f32,
+        baseline: f32,
+        s: &str,
+        size: Size,
+        mut put: impl FnMut(i32, i32, u8),
+    ) -> f32 {
+        let sixteenths = |v: f32| {
+            let whole = v.floor();
+            let step = ((v - whole) * 16.0).round() as i32;
+            if step >= 16 {
+                (whole as i32 + 1, 0)
+            } else {
+                (whole as i32, step)
+            }
+        };
+        let (base, down) = sixteenths(baseline);
+        let mut pen = x;
+        for c in s.chars() {
+            let (at, step) = sixteenths(pen);
+            // The display branch's keys are the steps across (0 to 15);
+            // the steps down take the high four bits.
+            let key = (c, size.px.to_bits(), (step | down << 4) as u8);
+            if !self.sub.contains_key(&key) {
+                if self.sub.len() >= SUB_CACHE {
+                    self.sub.clear();
+                }
+                let m = self.rasterise_at(c, size.px, step as f32 / 16.0, down as f32 / 16.0);
+                self.sub.insert(key, m);
+            }
+            if let Some(Some(m)) = self.sub.get(&key) {
+                let (gx, gy) = (at + m.x, base + m.y);
+                for my in 0..m.h {
+                    for mx in 0..m.w {
+                        let cov = m.coverage[(my * m.w + mx) as usize];
+                        if cov != 0 {
+                            put(gx + mx, gy + my, cov);
+                        }
+                    }
+                }
+            }
+            pen += self.advance(c, size);
+        }
+        pen - x
     }
 
-    fn rasterise_at(&mut self, c: char, px: f32, dx: f32) -> Option<Mask> {
+    fn rasterise(&mut self, c: char, px: f32) -> Option<Mask> {
+        self.rasterise_at(c, px, 0.0, 0.0)
+    }
+
+    fn rasterise_at(&mut self, c: char, px: f32, dx: f32, dy: f32) -> Option<Mask> {
         if c == ' ' {
             return None;
         }
         let f = self.font_for(c);
         let glyph = f
             .glyph_id(c)
-            .with_scale_and_position(PxScale::from(px), point(dx, 0.0));
+            .with_scale_and_position(PxScale::from(px), point(dx, dy));
         let outline = f.outline_glyph(glyph)?;
         let b = outline.px_bounds();
         let (w, h) = (b.width().ceil() as i32, b.height().ceil() as i32);
@@ -599,6 +670,54 @@ mod tests {
         assert_eq!(wa, wb);
         assert!(b.pixels().iter().any(|p| *p != 0));
         assert_ne!(a.pixels(), b.pixels());
+    }
+
+    #[test]
+    fn subpixel_text_both_ways_is_the_exact_outline_at_sixteenths() {
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        let mut t = Text::new(Some(DEJAVU)).unwrap().without_fallback();
+        let size = t.size(17.0);
+        let (a, d, g) = t.v_metrics(size);
+        assert!(a > 0.0 && d < 0.0 && g >= 0.0);
+        let collect = |t: &mut Text, x: f32, b: f32, s: &str| {
+            let mut v = Vec::new();
+            let w = t.draw_subpixel_with(x, b, s, size, |x, y, c| v.push((x, y, c)));
+            v.sort();
+            (v, w)
+        };
+        // Whole pixels: what draw_with puts down for one glyph (draw_with
+        // rounds the pen of the next one to a whole pixel).
+        let (got, _) = collect(&mut t, 3.0, 20.0, "g");
+        let mut want = Vec::new();
+        t.draw_with(3, 20 - size.ascent, "g", size, |x, y, c| {
+            want.push((x, y, c))
+        });
+        want.sort();
+        assert_eq!(got, want);
+        let (_, w) = collect(&mut t, 3.5, 20.0, "Hg");
+        assert!((w - (t.advance('H', size) + t.advance('g', size))).abs() < 1e-4);
+        // A pen at sixteenths each way: each glyph is the outline put
+        // exactly there.
+        let (got, _) = collect(&mut t, 3.25, 20.5625, "a");
+        let font = load_font(Some(DEJAVU), MONO).unwrap();
+        let glyph = font
+            .glyph_id('a')
+            .with_scale_and_position(PxScale::from(17.0), point(3.25, 20.5625));
+        let outline = font.outline_glyph(glyph).unwrap();
+        let b = outline.px_bounds();
+        let mut want = Vec::new();
+        outline.draw(|x, y, c| {
+            let c = (c * 255.0).round().clamp(0.0, 255.0) as u8;
+            if c != 0 {
+                want.push((b.min.x as i32 + x as i32, b.min.y as i32 + y as i32, c));
+            }
+        });
+        want.sort();
+        assert_eq!(got, want);
+        // Without a fallback a missing character is the font's own box.
+        assert!(!t.has('\u{1f600}'));
     }
 
     #[test]

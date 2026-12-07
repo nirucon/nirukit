@@ -14,7 +14,7 @@
 
 ## Unreleased (core2)
 
-What NIRULAUNCHER (and next NIRULOGIN) need, all additive: nothing changes
+What NIRULAUNCHER and NIRULOGIN need, all additive: nothing changes
 for the apps already on NIRUKIT. The display branch's additions are
 cherry-picked here, not written again.
 
@@ -27,6 +27,22 @@ cherry-picked here, not written again.
 - `Text::covers(c)`: whether the font itself, not its symbol fallback,
   has `c` (NIRULAUNCHER's recent-row mark is a plain `+` on a font
   without `↺`; `Text::has` also counts the fallback).
+- `Text::draw_subpixel_with(x, baseline, s, size, put)`: text from a pen
+  at fractions of a pixel both ways (to a sixteenth, masks cached per
+  character, size and sixteenth across and down; the display branch's
+  `draw_subpixel` keys are the ones with no step down), handing each
+  covered pixel to `put` like `Text::draw_with`; returns the unrounded
+  advance. The look of a program that put each `ab_glyph` outline at its
+  exact position on a picture of its own: NIRULOGIN.
+- `Text::v_metrics(size)`: ascent, descent and line gap, unrounded.
+- `Text::without_fallback()`: no symbol fallback, so `fc-match` is never
+  run for a missing character (the font's own box is drawn, as before).
+  For the login greeter, which must not start other programs.
+- Golden images of NIRULOGIN (`golden/nirulogin.sh`, also a recipe in
+  `tools/golden.sh`): every look in three themes against the fake greetd
+  of the NIRULOGIN checkout: the start screen, a wrong password, the
+  power-off question and Caps Lock (60 images). Each start gets a time
+  zone where it is 12:00, so two runs show the same clock.
 - Golden images of NIRULAUNCHER (`golden/nirulauncher.sh`, also a recipe
   in `tools/golden.sh`): 45 images (13 launcher views and NIRUPANEL with
   and without a search, in three themes) with still stand-ins for its

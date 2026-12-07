@@ -76,6 +76,11 @@ both in a private Xvfb must match:
   Bar and Screensaver, and NIRUPANEL with and without a search, in three
   themes, with still stand-ins for its providers (45 images); only
   NIRUPANEL's live clock and SYSTEM card may differ.
+- NIRULOGIN: every look (ascii, classic, chrome, deck, studio) in three
+  themes against the fake greetd of its checkout: the start screen, a wrong
+  password, the power-off question and Caps Lock (60 images). Each start
+  gets a time zone where it is 12:00, so the clock matches; only the
+  blinking cursor's cell may differ.
 
 A binary may not grow by more than 10 %.
 

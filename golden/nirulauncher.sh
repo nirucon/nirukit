@@ -8,7 +8,8 @@
 #
 #   golden/nirulauncher.sh NIRULAUNCHER_CHECKOUT BINARY OUT_DIR [DISPLAY_NUMBER]
 set -eu
-SRC=$(cd "$1" && pwd); BIN=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); OUT=$3
+# The checkout is not read: the fixtures are made here.
+[ -d "$1" ]; BIN=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); OUT=$3
 N=${4:-182}; D=:$N
 SB=$(mktemp -d); PIDS=""
 cleanup() { for p in $PIDS; do kill "$p" 2>/dev/null || true; done; rm -rf "$SB"; }
