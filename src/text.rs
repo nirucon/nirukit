@@ -2,6 +2,22 @@
 //! (character, size), so each distinct character is rasterised once. The
 //! font file is mapped, not read: only the pages of the glyphs in use ever
 //! become resident (a Nerd Font is several megabytes).
+//!
+//! The ways to lay out a string, from the cheapest:
+//!
+//! | Function | Pen | Glyphs at | Kerning | Returns |
+//! | --- | --- | --- | --- | --- |
+//! | [`Text::draw`] | whole pixel, top of the line | whole pixels | no | width, rounded up |
+//! | [`Text::draw_with`] | as `draw`, into a callback | whole pixels | no | width, rounded up |
+//! | [`Text::draw_at`] | fractional, baseline | whole pixels | no | advance, unrounded |
+//! | [`Text::draw_subpixel`] | fractional, baseline | sixteenths of a pixel | no | advance, unrounded |
+//! | [`Text::draw_precise`] | fractional, fractional baseline, into a callback | exact, nothing cached | yes | advance, unrounded |
+//!
+//! The first four take a [`Size`] (whole-pixel metrics, cached masks) and
+//! use the symbol fallback font; [`Text::width`] and [`Text::advance`]
+//! measure them. [`Text::draw_precise`] and [`Text::width_precise`] take
+//! the size in pixels and use the main font only, for the few words of an
+//! overlay. [`Text::metrics`] gives the unrounded vertical metrics.
 use crate::canvas::Canvas;
 use ab_glyph::{point, Font, FontArc, FontRef, PxScale, ScaleFont};
 use std::collections::HashMap;
@@ -57,6 +73,17 @@ pub struct Text {
     sub: Map<(char, u32, u8), Option<Mask>>,
 }
 
+/// The vertical metrics of one size, unrounded ([`Text::metrics`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Metrics {
+    /// Above the baseline (positive).
+    pub ascent: f32,
+    /// Below the baseline (negative, as `ab_glyph` gives it).
+    pub descent: f32,
+    /// The extra space between lines.
+    pub line_gap: f32,
+}
+
 /// One size of the font: metrics in whole pixels.
 #[derive(Clone, Copy, Debug)]
 pub struct Size {
@@ -101,12 +128,6 @@ impl Text {
         }
     }
 
-    /// How far the font reaches below the baseline at `size`, in pixels
-    /// (negative, as `ab_glyph` gives it).
-    pub fn descent(&self, size: Size) -> f32 {
-        self.font.as_scaled(PxScale::from(size.px)).descent()
-    }
-
     /// True when the font, or the symbol font it falls back to, has a
     /// glyph for `c`: a symbol such as a check mark can fall back to plain
     /// text on a font without it.
@@ -114,11 +135,15 @@ impl Text {
         self.font_for(c).glyph_id(c).0 != 0
     }
 
-    /// The vertical metrics at `px` pixels, unrounded: ascent, descent
-    /// (below the baseline, negative) and line gap.
-    pub fn metrics(&self, px: f32) -> (f32, f32, f32) {
+    /// The vertical metrics of the main font at `px` pixels, unrounded
+    /// ([`Size`] has them rounded up to whole pixels).
+    pub fn metrics(&self, px: f32) -> Metrics {
         let s = self.font.as_scaled(PxScale::from(px));
-        (s.ascent(), s.descent(), s.line_gap())
+        Metrics {
+            ascent: s.ascent(),
+            descent: s.descent(),
+            line_gap: s.line_gap(),
+        }
     }
 
     /// The width of `s` laid out like [`Text::draw_precise`].
@@ -431,22 +456,27 @@ impl Text {
         (pen - x as f32).ceil() as i32
     }
 
-    /// Lay out `s` like [`Text::draw`] (baseline at `y + size.ascent`) but
-    /// put each glyph at its exact pen position, to a sixteenth of a pixel,
-    /// instead of rounding it to a whole pixel: the look of a program that
-    /// rasterised whole strings with `ab_glyph` (NIRUDISPLAY). The masks
-    /// are cached per character, size and sixteenth. Returns the width.
+    /// Like [`Text::draw_at`] (pen at `x`, baseline at `base`), but each
+    /// glyph sits at its pen position to a sixteenth of a pixel instead of
+    /// a whole pixel: the look of a program that rasterised whole strings
+    /// with `ab_glyph` (NIRUDISPLAY). The masks are cached per character,
+    /// size and sixteenth. Returns the advance, unrounded (its
+    /// [`f32::ceil`] is [`Text::width`]).
     pub fn draw_subpixel(
         &mut self,
         cv: &mut Canvas,
-        x: i32,
-        y: i32,
+        x: f32,
+        base: i32,
         s: &str,
         size: Size,
         color: u32,
-    ) -> i32 {
-        let mut pen = 0.0f32;
-        let base = y + size.ascent;
+    ) -> f32 {
+        // The pen counts from the whole pixel at or left of `x`, so a
+        // whole `x` puts the first glyph exactly where `draw` would.
+        let x0 = x.floor();
+        let start = x - x0;
+        let x0 = x0 as i32;
+        let mut pen = start;
         for c in s.chars() {
             let whole = pen.floor();
             let mut step = ((pen - whole) * 16.0).round() as i32;
@@ -466,11 +496,11 @@ impl Text {
                 self.sub.insert(key, m);
             }
             if let Some(Some(m)) = self.sub.get(&key) {
-                cv.mask(x + at + m.x, base + m.y, m.w, m.h, &m.coverage, color);
+                cv.mask(x0 + at + m.x, base + m.y, m.w, m.h, &m.coverage, color);
             }
             pen += self.advance(c, size);
         }
-        pen.ceil() as i32
+        pen - start
     }
 
     fn rasterise(&mut self, c: char, px: f32) -> Option<Mask> {
@@ -604,20 +634,33 @@ mod tests {
         let mut t = Text::new(Some(DEJAVU)).unwrap();
         let size = t.size(13.0);
         assert!(t.has('a') && t.has('\u{2713}'));
-        assert!(t.descent(size) < 0.0);
+        let m = t.metrics(size.px);
+        assert!(m.descent < 0.0 && m.ascent.ceil() as i32 == size.ascent);
         let (mut a, mut b) = (Canvas::new(80, 20), Canvas::new(80, 20));
         let wa = t.draw(&mut a, 2, 1, "H", size, 0xffffff);
-        let wb = t.draw_subpixel(&mut b, 2, 1, "H", size, 0xffffff);
-        assert_eq!(wa, wb);
+        let wb = t.draw_subpixel(&mut b, 2.0, 1 + size.ascent, "H", size, 0xffffff);
+        assert_eq!(wa, wb.ceil() as i32);
         // One glyph at the pen's start: the same pixels either way.
         assert_eq!(a.pixels(), b.pixels());
         // A string: the second glyph sits at a fraction of a pixel, so the
         // pictures differ, but both have ink and the same width.
         let (mut a, mut b) = (Canvas::new(80, 20), Canvas::new(80, 20));
         let wa = t.draw(&mut a, 2, 1, "HH", size, 0xffffff);
-        let wb = t.draw_subpixel(&mut b, 2, 1, "HH", size, 0xffffff);
-        assert_eq!(wa, wb);
+        let wb = t.draw_subpixel(&mut b, 2.0, 1 + size.ascent, "HH", size, 0xffffff);
+        assert_eq!(wa, wb.ceil() as i32);
         assert!(b.pixels().iter().any(|p| *p != 0));
         assert_ne!(a.pixels(), b.pixels());
+        // A fractional start: the same advance, a picture shifted by less
+        // than a pixel (not the whole-pixel one, not empty).
+        let mut c = Canvas::new(80, 20);
+        let wc = t.draw_subpixel(&mut c, 2.5, 1 + size.ascent, "HH", size, 0xffffff);
+        assert_eq!(wb, wc);
+        assert_ne!(b.pixels(), c.pixels());
+        assert!(c.pixels().iter().any(|p| *p != 0));
+        // draw_at from a whole x is draw.
+        let mut d = Canvas::new(80, 20);
+        let wd = t.draw_at(&mut d, 2.0, 1 + size.ascent, "HH", size, 0xffffff);
+        assert_eq!(wa, wd.ceil() as i32);
+        assert_eq!(a.pixels(), d.pixels());
     }
 }
