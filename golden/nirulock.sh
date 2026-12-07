@@ -83,8 +83,8 @@ focus = "b5452b"' ;;
     state corner corner none 2
     state quotes cava quotes 3
     state cava cava cava 4
-    state ascii ascii none 4
-    # ascii-cava (the banner still typing), demo, attract and hacker (from a
+    # ascii and ascii-cava (the banner types for about 6 s from the lock's
+    # start, then the cursor blinks), demo, attract and hacker (from a
     # random seed) animate even with reduced motion, so they are not golden.
     for l in satie jussi bbs; do state "$l" "$l" none 4; done
 done
