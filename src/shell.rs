@@ -4,7 +4,15 @@
 //! regular wake-up at all (the app asks for a tick only while it waits). Redraws go tile by tile: the app
 //! names the rectangles that changed, and each is drawn into the shared
 //! memory tile and sent. Hidden or fully covered, nothing is drawn.
+//!
+//! An app may own further windows ([`crate::x::X::open_sub`]): pop-ups,
+//! a drag label, a tray icon, a second window. The shell keeps their size
+//! and damage, paints the damaged ones through [`App::paint_window`] and
+//! gives their input to the `sub_` methods; the main window's handling is
+//! as before. [`App::update`] is where the app uses the X side (opens and
+//! shows windows, owns selections, drags) after its state changed.
 use crate::canvas::{Canvas, Rect};
+use crate::clip::{Offer, Recv};
 use crate::text::Text;
 use crate::theme::{self, Theme};
 use crate::x::{Kind, Pointer, Res, Spec, X};
@@ -12,7 +20,7 @@ use std::os::fd::AsRawFd;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{KeyButMask, Visibility};
+use x11rb::protocol::xproto::{Atom, KeyButMask, Visibility, Window};
 use x11rb::protocol::Event;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -164,6 +172,45 @@ pub trait App {
     fn event(&mut self, _x: &mut X, _ev: &Event) -> Option<Redraw> {
         None
     }
+    /// Once per pass of the event loop, after the events and the app's
+    /// requests (`take_*`), before painting: the place to use the X side
+    /// when the app's state changed (open, show or hide further windows,
+    /// own a selection with an [`Offer`], ask for one with
+    /// [`X::request_selection`], start or move a drag, dock a tray icon,
+    /// mark a further window damaged with [`X::damage`]).
+    fn update(&mut self, _x: &mut X) -> Redraw {
+        Redraw::None
+    }
+    /// Paint the whole of further window `win` (its size is the canvas's;
+    /// origin (0, 0)). False: the app paints that window itself (the
+    /// shell sends nothing).
+    fn paint_window(&mut self, _win: Window, _f: &mut Frame) -> bool {
+        false
+    }
+    /// The mouse in further window `win` (window coordinates).
+    fn sub_mouse(&mut self, _win: Window, _m: Mouse) -> Redraw {
+        Redraw::None
+    }
+    /// A mouse button was let go in further window `win`.
+    fn sub_release(&mut self, _win: Window, _x: i32, _y: i32, _button: u8) -> Redraw {
+        Redraw::None
+    }
+    /// A key in further window `win` (a pop-up holds the keyboard while it
+    /// is up, see [`X::grab_popup`]).
+    fn sub_key(&mut self, _win: Window, _k: &KeyEv) -> Redraw {
+        Redraw::None
+    }
+    /// The window manager asked to close further window `win`; true hides
+    /// it.
+    fn sub_close(&mut self, _win: Window) -> bool {
+        true
+    }
+    /// An answer to [`X::request_selection`] on the CLIPBOARD or PRIMARY
+    /// (None: refused or nothing there). Text asked with
+    /// [`App::take_paste`] still comes to [`App::pasted`].
+    fn pasted_data(&mut self, _selection: Atom, _target: Atom, _data: Option<Vec<u8>>) -> Redraw {
+        Redraw::None
+    }
 }
 
 /// A window position (when it should move) and size.
@@ -259,6 +306,58 @@ pub fn screen_size() -> Option<(i32, i32)> {
     Some((s.width_in_pixels as i32, s.height_in_pixels as i32))
 }
 
+/// Input in a further window, given to the app's `sub_` methods.
+fn sub_input(app: &mut dyn App, x: &mut X, w: Window, ev: &Event) -> Redraw {
+    match ev {
+        Event::ButtonPress(e) => {
+            app.pointer_mods(Mods::of(e.state));
+            app.sub_mouse(
+                w,
+                Mouse::Press {
+                    x: e.event_x as i32,
+                    y: e.event_y as i32,
+                    button: e.detail,
+                },
+            )
+        }
+        Event::ButtonRelease(e) => {
+            app.pointer_mods(Mods::of(e.state));
+            app.sub_release(w, e.event_x as i32, e.event_y as i32, e.detail)
+        }
+        Event::MotionNotify(e) => app.sub_mouse(
+            w,
+            Mouse::Motion {
+                x: e.event_x as i32,
+                y: e.event_y as i32,
+            },
+        ),
+        Event::LeaveNotify(_) => app.sub_mouse(w, Mouse::Leave),
+        Event::KeyPress(e) => {
+            let ks = x.keysym(e.detail, e.state);
+            if (0xffe1..=0xffee).contains(&ks) || ks == 0xfe03 {
+                return Redraw::None;
+            }
+            let k = KeyEv {
+                sym: ks,
+                ctrl: e.state.contains(KeyButMask::CONTROL),
+                shift: e.state.contains(KeyButMask::SHIFT),
+                alt: e.state.contains(KeyButMask::MOD1),
+                logo: e.state.contains(KeyButMask::MOD4),
+                base: x.keysym(e.detail, KeyButMask::default()),
+                ch: keysym_char(ks),
+            };
+            app.sub_key(w, &k)
+        }
+        Event::ClientMessage(e)
+            if e.format == 32 && e.data.as_data32()[0] == x.atoms.wm_delete && app.sub_close(w) =>
+        {
+            x.hide_sub(w);
+            Redraw::None
+        }
+        _ => Redraw::None,
+    }
+}
+
 pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
     let spec = Spec {
         pos: o.pos,
@@ -309,10 +408,33 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
     let mut allocs_at = ALLOCS.load(std::sync::atomic::Ordering::Relaxed);
     let mut dirty: Vec<Rect> = Vec::with_capacity(64);
     let mut tiles: Vec<Rect> = Vec::with_capacity(64);
+    let mut damaged: Vec<Window> = Vec::new();
+    // A text paste asked with take_paste is on the way.
+    let mut text_paste = false;
     loop {
         while let Some(ev) = x.c.poll_for_event()? {
             if let Some(r) = app.event(&mut x, &ev) {
                 redraw = redraw.max(r);
+                continue;
+            }
+            // The next piece of a large answer we are sending.
+            if x.serve_incr(&ev) {
+                continue;
+            }
+            let sel_prop = x.atoms.sel_prop;
+            if let Some(Recv::Done(r)) = x.receive(&ev, Some(sel_prop)) {
+                if text_paste && r.selection == x.atoms.clipboard && r.target == x.atoms.utf8 {
+                    text_paste = false;
+                    if let Some(d) = r.data.filter(|d| !d.is_empty()) {
+                        redraw = redraw.max(app.pasted(&String::from_utf8_lossy(&d)));
+                    }
+                } else {
+                    redraw = redraw.max(app.pasted_data(r.selection, r.target, r.data));
+                }
+                continue;
+            }
+            if let Some(w) = x.sub_event(&ev) {
+                redraw = redraw.max(sub_input(app, &mut x, w, &ev));
                 continue;
             }
             match ev {
@@ -401,9 +523,16 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
                     }
                 }
                 Event::SelectionRequest(e) => {
-                    let _ = x.answer_text(&e, &clip_text);
+                    if !x.serve(&e) {
+                        let _ = x.answer_text(&e, &clip_text);
+                    }
                 }
-                Event::SelectionClear(e) if e.selection == x.atoms.clipboard => clip_text.clear(),
+                Event::SelectionClear(e) => {
+                    x.clear_offer(e.selection);
+                    if e.selection == x.atoms.clipboard {
+                        clip_text.clear();
+                    }
+                }
                 Event::PropertyNotify(e) if e.window == x.root && e.atom == theme_atom => {
                     reload = Some(Instant::now());
                 }
@@ -442,11 +571,34 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
             let _ = x.set_icon(&icons);
         }
         if let Some(t) = app.take_copy() {
+            let offer = Offer::text(&x.ext(), &t);
             clip_text = t;
-            let _ = x.own_clipboard();
+            let clipboard = x.atoms.clipboard;
+            let _ = x.own_selection(clipboard, offer);
         }
         if app.take_paste() {
-            let _ = x.request_clipboard();
+            let (clipboard, utf8) = (x.atoms.clipboard, x.atoms.utf8);
+            text_paste = x
+                .request_selection(clipboard, utf8, x11rb::CURRENT_TIME)
+                .is_ok();
+        }
+        redraw = redraw.max(app.update(&mut x));
+        // Further windows that need painting: whole, small, put at once.
+        x.take_damaged(&mut damaged);
+        for w in damaged.drain(..) {
+            let Some(&s) = x.sub(w) else { continue };
+            let mut scv = Canvas::new(s.w, s.h);
+            let painted = {
+                let mut f = Frame {
+                    cv: &mut scv,
+                    text: &mut text,
+                    theme: &theme,
+                };
+                app.paint_window(w, &mut f)
+            };
+            if painted {
+                x.put_canvas(w, &scv);
+            }
         }
         if let Some((pos, gw, gh)) = app.take_geometry() {
             x.move_resize(pos, gw, gh);

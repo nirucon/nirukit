@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased (x-layer)
+
+The X layer the file manager family carried on its own (NIRUFM,
+NIRUPRODRIVE, NIRUEDITVIEW), lifted into NIRUKIT as general APIs. All
+additive: every new `App` method has a default, single-window apps change
+nothing, and the new atoms are asked for only when first used.
+`docs/x-layer-migration.md` maps each app's functions to the new calls.
+
+- Further windows owned by one app: `X::open_sub` with `SubSpec` and
+  `SubKind` (`Normal`, `Popup`, `Label`, `Tray`), `X::show_sub`,
+  `hide_sub`, `close_sub`, `damage`, `take_damaged`, `sub_event`, `sub`,
+  `subs`, `is_sub`, `put_canvas`, `set_title_of`, `grab_popup`,
+  `grab_drag`, `ungrab`, `to_window`, `screen_size`, `screen_no`, `atom`.
+  The shell keeps their size, map state and damage, paints damaged ones
+  through `App::paint_window` and gives their input to `App::sub_mouse`,
+  `sub_release`, `sub_key` and `sub_close`; their events no longer reach
+  the main window's handlers. `App::update(x)` runs once per pass of the
+  loop, the place to use the X side.
+- Selections beyond text (`clip`): `Offer` (`text`, `text_with_text`,
+  `files`, `png`, `add`, `alias`), `X::own_selection`,
+  `own_selection_with`, `set_offer`, `clear_offer`, `offer`, `owns`,
+  `serve`, `answer_offer`, `notify_selection`, `request_selection`,
+  `request_selection_on`, `receive` (`Recv`, `Received`), `serve_incr`,
+  `set_incr_above`, `want_property_events`. Data above one request goes
+  with INCR both ways (20 MiB tested against xclip both ways). The shell's
+  text clipboard (`take_copy`, `take_paste`, `pasted`) now runs on it:
+  the same targets and answers as before, and text larger than one request
+  is no longer lost. `App::pasted_data` gets answers to
+  `X::request_selection`.
+- File lists: `clip::file_uri`, `uri_list`, `gnome_copied_files`,
+  `paths_text`, `percent_decode`, `parse_uri_list` (with the cut flag).
+- Drag and drop (`xdnd`, XDND 5): `Msg` (decode, encode), `Target`
+  (`handle` with `DropEv`, `offers`, `status`, `fetch`, `finish`),
+  `Source` (`start`, `motion` with `Over`, `handle` with `SourceEv`,
+  `release` with `Released`, `cancel`), `X::set_xdnd_aware`, `send_xdnd`,
+  `xdnd_msg`, `xdnd_target`, `xdnd_types`; the drag label `Label` and
+  `label_canvas` (NIRUFM's look).
+- System tray (`tray`): `Tray::new`, `dock`, `handle` with `TrayEv`
+  (`Docked`, `Undocked`, `Paint`, `Click`, `Hover`), `size`, `paint` with a
+  drawing callback, `set_tooltip`.
+- `X::ext()` and `Ext`: the atoms of all of the above, in one round trip
+  on first use.
+- Tests: unit tests for the file list formats, offers and every XDND
+  message (as each app sent them); Xvfb integration tests
+  (`tests/x_layer.rs`, run by `tools/xvfb-tests.sh`, skipped without
+  `NIRUKIT_XVFB`): a drag and drop between two windows of one program, a
+  refused and a cancelled drag, selections with INCR, xclip both ways, a
+  fake system tray, and the shell painting a pop-up and a second window.
+
 ## 0.4.0
 
 What the file manager family needs (NIRUFM, NIRUEDITVIEW, NIRUPRODRIVE,
