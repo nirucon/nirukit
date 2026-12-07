@@ -35,7 +35,8 @@ KIT=$(cd "$(dirname "$0")/.." && pwd)
 DIR=$(cd "$1" && pwd); shift
 [ $# -gt 0 ] || set -- nirusettings nirustore nirusys nirusid nirusec nirugame \
     nirufm nirueditview niruprodrive nirutoday niruflow \
-    nirulock niruscreensaver nirudisplay nirudictate niruthemeselector niruwallpaper
+    nirulock niruscreensaver nirudisplay nirudictate niruthemeselector niruwallpaper \
+    nirubar nirunotify
 WORK=${DOWNSTREAM_WORK:-$(mktemp -d)}
 mkdir -p "$WORK"
 PATCH="patch.'https://github.com/nirucon/nirukit'.nirukit.path='$KIT'"

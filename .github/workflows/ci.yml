@@ -39,7 +39,7 @@ jobs:
         run: cargo build && cargo build --features retro && cargo build --no-default-features
 
   # The apps that use NIRUKIT, built with their pinned NIRUKIT and with this
-  # change; their tests and golden images must agree. The six apps listed
+  # change; their tests and golden images must agree. The eight apps listed
   # in DOWNSTREAM_UNMIGRATED move to NIRUKIT with 0.5.0: until their main
   # depends on NIRUKIT the run reports them as SKIP (their migration
   # branches were checked against this NIRUKIT before the release); from
@@ -118,6 +118,14 @@ jobs:
         with:
           repository: nirucon/niruwallpaper
           path: apps/niruwallpaper
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirubar
+          path: apps/nirubar
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirunotify
+          path: apps/nirunotify
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -139,16 +147,19 @@ jobs:
             apps/nirudictate
             apps/niruthemeselector
             apps/niruwallpaper
+            apps/nirubar
+            apps/nirunotify
       - name: Test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xdotool x11-utils xclip ffmpeg python3-pil fonts-dejavu-core fontconfig \
             fonts-liberation libsidplayfp-dev pkg-config g++ imagemagick poppler-utils shared-mime-info \
-            libpam0g-dev cmake picom x11-xkb-utils procps
+            libpam0g-dev cmake picom x11-xkb-utils procps x11-xserver-utils xfonts-base pulseaudio-utils \
+            libnotify-bin libglib2.0-bin dbus-x11
       - name: Build, test and compare the apps
         env:
           DOWNSTREAM_WORK: ${{ runner.temp }}/downstream
-          DOWNSTREAM_UNMIGRATED: nirulock niruscreensaver nirudisplay nirudictate niruthemeselector niruwallpaper
+          DOWNSTREAM_UNMIGRATED: nirulock niruscreensaver nirudisplay nirudictate niruthemeselector niruwallpaper nirubar nirunotify
         run: sh nirukit/tools/downstream.sh apps
       - name: Keep the golden images of a failed run
         if: failure()

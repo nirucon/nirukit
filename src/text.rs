@@ -18,6 +18,12 @@
 //! measure them. [`Text::draw_precise`] and [`Text::width_precise`] take
 //! the size in pixels and use the main font only, for the few words of an
 //! overlay. [`Text::metrics`] gives the unrounded vertical metrics.
+//!
+//! An app that blends text itself takes the same cached masks with
+//! [`Text::glyph`] and measures ink with [`Text::ink_width`]. Characters the
+//! font lacks come from the suite's symbol fonts, another fallback font
+//! ([`Text::with_symbols`]) or none ([`Text::without_symbols`]);
+//! [`Text::has`] tells whether a character can be drawn.
 use crate::canvas::Canvas;
 use ab_glyph::{point, Font, FontArc, FontRef, PxScale, ScaleFont};
 use std::collections::HashMap;
@@ -66,6 +72,9 @@ pub struct Text {
     ascii: Vec<Ascii>,
     font: FontArc,
     fallback: Option<Option<FontArc>>,
+    /// The fc-match pattern and files of the fallback font
+    /// ([`Text::with_symbols`]); `None` is the suite's symbol fonts.
+    symbols: Option<(String, Vec<String>)>,
     masks: Map<(char, u32), Option<Mask>>,
     advances: Map<(char, u32), f32>,
     /// Masks rasterised at a fraction of a pixel ([`Text::draw_subpixel`]):
@@ -84,6 +93,18 @@ pub struct Metrics {
     pub line_gap: f32,
 }
 
+/// A glyph's coverage mask from [`Text::glyph`]: `w` x `h` bytes, row by
+/// row, with its top left corner at (`x`, `y`) from the pen on the
+/// baseline.
+#[derive(Clone, Copy, Debug)]
+pub struct Glyph<'a> {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub coverage: &'a [u8],
+}
+
 /// One size of the font: metrics in whole pixels.
 #[derive(Clone, Copy, Debug)]
 pub struct Size {
@@ -97,6 +118,7 @@ impl Text {
         Ok(Self {
             font: load_font(font_path, MONO)?,
             fallback: None,
+            symbols: None,
             ascii: Vec::new(),
             masks: Map::default(),
             advances: Map::default(),
@@ -112,11 +134,77 @@ impl Text {
         Ok(Self {
             font: load_font_from(None, pattern, files)?,
             fallback: None,
+            symbols: None,
             ascii: Vec::new(),
             masks: Map::default(),
             advances: Map::default(),
             sub: Map::default(),
         })
+    }
+
+    /// Another fallback font for the characters the font lacks than the
+    /// suite's symbol fonts: the first answer of `fc-match` for `pattern`
+    /// (cached like the main font's), else the first of `files` that
+    /// loads. It is still loaded only when a character first needs it.
+    /// NIRUBAR draws its icons from a Nerd Font symbols package.
+    pub fn with_symbols(mut self, pattern: &str, files: &[&str]) -> Self {
+        self.symbols = Some((
+            pattern.to_string(),
+            files.iter().map(|f| f.to_string()).collect(),
+        ));
+        self.fallback = None;
+        self
+    }
+
+    /// No fallback font: a character the font lacks is drawn as the font's
+    /// own missing-glyph box and [`Text::has`] is false for it, as in an app
+    /// that only ever loaded one font (NIRUNOTIFY).
+    pub fn without_symbols(mut self) -> Self {
+        self.symbols = None;
+        self.fallback = Some(None);
+        self
+    }
+
+    /// The cached coverage mask of `c` at `size` (rasterised on first use,
+    /// from the fallback font when the font lacks `c`), placed relative to
+    /// the pen on the baseline; `None` for a glyph without ink such as a
+    /// space. For an app that blends text itself, such as NIRUBAR, which
+    /// uploads each glyph to an X pixmap over a known background.
+    pub fn glyph(&mut self, c: char, size: Size) -> Option<Glyph<'_>> {
+        let m = if (c as u32) < 128 {
+            let slot = self.slot(size);
+            let ci = c as usize;
+            if self.ascii[slot].masks[ci].is_none() {
+                let m = self.rasterise(c, size.px);
+                self.ascii[slot].masks[ci] = Some(m);
+            }
+            self.ascii[slot].masks[ci].as_ref()?.as_ref()?
+        } else {
+            let key = (c, size.px.to_bits());
+            if !self.masks.contains_key(&key) {
+                let m = self.rasterise(c, size.px);
+                self.masks.insert(key, m);
+            }
+            self.masks.get(&key)?.as_ref()?
+        };
+        Some(Glyph {
+            x: m.x,
+            y: m.y,
+            w: m.w,
+            h: m.h,
+            coverage: &m.coverage,
+        })
+    }
+
+    /// The exact width of the ink of `c` at `size` (its outline's bounds,
+    /// not rounded), 0 for a glyph without ink: how wide an icon really
+    /// is against the advance of a cell.
+    pub fn ink_width(&mut self, c: char, size: Size) -> f32 {
+        let f = self.font_for(c);
+        let glyph = f.glyph_id(c).with_scale(PxScale::from(size.px));
+        f.outline_glyph(glyph)
+            .map(|o| o.px_bounds().width())
+            .unwrap_or(0.0)
     }
 
     pub fn size(&self, px: f32) -> Size {
@@ -201,7 +289,13 @@ impl Text {
         }
         let fb = self
             .fallback
-            .get_or_insert_with(|| load_font(None, SYMBOLS).ok())
+            .get_or_insert_with(|| match &self.symbols {
+                Some((pattern, files)) => {
+                    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+                    load_font_from(None, pattern, &files).ok()
+                }
+                None => load_font(None, SYMBOLS).ok(),
+            })
             .clone();
         match fb {
             Some(f) if f.glyph_id(c).0 != 0 => f,
@@ -544,30 +638,50 @@ const SUB_CACHE: usize = 8192;
 const MONO: &str = "JetBrainsMono Nerd Font,JetBrains Mono,DejaVu Sans Mono:style=Regular";
 const SYMBOLS: &str = "DejaVu Sans,Noto Sans Symbols2,Noto Sans";
 
-/// Map a font file read-only for the life of the program.
+/// Map a font file read-only for the life of the program. A file already
+/// mapped (the same device, inode, size and change time) is not mapped
+/// again: a program that builds a new [`Text`] at every theme or config
+/// reload, such as NIRUBAR, keeps one mapping per font instead of one more
+/// at each reload.
 fn map_font(p: &str) -> Result<FontArc, String> {
     use std::os::fd::AsRawFd;
+    use std::os::unix::fs::MetadataExt;
+    type Mapped = Vec<((u64, u64, u64, i64), &'static [u8])>;
+    static MAPPED: std::sync::Mutex<Mapped> = std::sync::Mutex::new(Vec::new());
     let f = std::fs::File::open(p).map_err(|e| format!("font {p}: {e}"))?;
-    let len = f.metadata().map_err(|e| format!("font {p}: {e}"))?.len() as usize;
+    let meta = f.metadata().map_err(|e| format!("font {p}: {e}"))?;
+    let len = meta.len() as usize;
     if len == 0 {
         return Err(format!("font {p}: empty"));
     }
-    let addr = unsafe {
-        libc::mmap(
-            std::ptr::null_mut(),
-            len,
-            libc::PROT_READ,
-            libc::MAP_PRIVATE,
-            f.as_raw_fd(),
-            0,
-        )
+    let id = (meta.dev(), meta.ino(), meta.len(), meta.ctime());
+    let mut mapped = MAPPED.lock().unwrap_or_else(|e| e.into_inner());
+    let bytes = match mapped.iter().find(|(k, _)| *k == id) {
+        Some((_, bytes)) => *bytes,
+        None => {
+            let addr = unsafe {
+                libc::mmap(
+                    std::ptr::null_mut(),
+                    len,
+                    libc::PROT_READ,
+                    libc::MAP_PRIVATE,
+                    f.as_raw_fd(),
+                    0,
+                )
+            };
+            if addr == libc::MAP_FAILED {
+                return Err(format!("font {p}: cannot map"));
+            }
+            // SAFETY: the mapping is never unmapped (a theme font change
+            // maps the new file and leaves the old pages for the kernel to
+            // drop).
+            let bytes: &'static [u8] =
+                unsafe { std::slice::from_raw_parts(addr as *const u8, len) };
+            mapped.push((id, bytes));
+            bytes
+        }
     };
-    if addr == libc::MAP_FAILED {
-        return Err(format!("font {p}: cannot map"));
-    }
-    // SAFETY: the mapping is never unmapped (a theme font change maps the
-    // new file and leaves the old pages for the kernel to drop).
-    let bytes: &'static [u8] = unsafe { std::slice::from_raw_parts(addr as *const u8, len) };
+    drop(mapped);
     let font = FontRef::try_from_slice(bytes).map_err(|e| format!("font {p}: {e}"))?;
     Ok(FontArc::new(font))
 }
@@ -576,22 +690,54 @@ fn load_font(path: Option<&str>, pattern: &str) -> Result<FontArc, String> {
     load_font_from(path, pattern, &[])
 }
 
+/// True when the cached `fc-match` answer at `cache` is newer than every
+/// fontconfig cache folder: installing or removing a font (a package's
+/// `fc-cache` run, or fontconfig noticing a new font folder) changes one
+/// of them, and the next start asks `fc-match` again. Two or three
+/// `stat` calls.
+fn fresh(cache: &std::path::Path) -> bool {
+    let user = match std::env::var_os("XDG_CACHE_HOME") {
+        Some(v) if std::path::Path::new(&v).is_absolute() => std::path::PathBuf::from(v),
+        _ => crate::theme::home().join(".cache"),
+    }
+    .join("fontconfig");
+    fresh_against(
+        cache,
+        &[
+            user.as_path(),
+            std::path::Path::new("/var/cache/fontconfig"),
+            std::path::Path::new("/usr/lib/fontconfig/cache"),
+        ],
+    )
+}
+
+fn fresh_against(cache: &std::path::Path, dirs: &[&std::path::Path]) -> bool {
+    let mtime = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let Some(own) = mtime(cache) else {
+        return false;
+    };
+    dirs.iter().filter_map(|d| mtime(d)).all(|t| t <= own)
+}
+
 fn load_font_from(path: Option<&str>, pattern: &str, files: &[&str]) -> Result<FontArc, String> {
     if let Some(p) = path {
         return map_font(p);
     }
     let mut tried = Vec::new();
     // fc-match costs a few milliseconds at every start; its answer is kept
-    // in the cache and used while the file exists.
+    // in the cache and used while the file exists and fontconfig has not
+    // rebuilt its own caches since (a font installed later is found).
     let cache = crate::app::cache_dir().join(format!(
         "font-{}.txt",
         pattern
             .bytes()
             .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32))
     ));
-    if let Ok(p) = std::fs::read_to_string(&cache) {
-        if let Ok(f) = map_font(p.trim()) {
-            return Ok(f);
+    if fresh(&cache) {
+        if let Ok(p) = std::fs::read_to_string(&cache) {
+            if let Ok(f) = map_font(p.trim()) {
+                return Ok(f);
+            }
         }
     }
     if let Ok(out) = std::process::Command::new("fc-match")
@@ -662,5 +808,96 @@ mod tests {
         let wd = t.draw_at(&mut d, 2.0, 1 + size.ascent, "HH", size, 0xffffff);
         assert_eq!(wa, wd.ceil() as i32);
         assert_eq!(a.pixels(), d.pixels());
+    }
+
+    #[test]
+    fn glyph_masks_are_the_ones_draw_uses() {
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        let mut t = Text::new(Some(DEJAVU)).unwrap();
+        let size = t.size(15.0);
+        assert!(t.glyph(' ', size).is_none());
+        for c in ['M', 'g', '\u{e9}'] {
+            let g = t.glyph(c, size).unwrap();
+            assert_eq!(g.coverage.len(), (g.w * g.h) as usize);
+            assert!(g.coverage.iter().any(|v| *v != 0));
+            // The same pixels draw puts down at the pen.
+            let mut cv = Canvas::new(40, 40);
+            let (x, y) = (10, 5);
+            t.draw(&mut cv, x, y, &c.to_string(), size, 0xffffff);
+            let g = t.glyph(c, size).unwrap();
+            let gw = g.w;
+            let (gx, gy) = (x + g.x, y + size.ascent + g.y);
+            let px = cv.pixels();
+            let ink = |xx: i32, yy: i32| px[(yy * 40 + xx) as usize] & 0xff;
+            for my in 0..g.h {
+                for mx in 0..g.w {
+                    assert_eq!(
+                        ink(gx + mx, gy + my),
+                        u32::from(g.coverage[(my * g.w + mx) as usize])
+                    );
+                }
+            }
+            let ink = t.ink_width(c, size);
+            assert!(ink > 0.0 && ink.ceil() as i32 <= gw + 1);
+        }
+        assert_eq!(t.ink_width(' ', size), 0.0);
+    }
+
+    #[test]
+    fn another_symbol_font_is_used_for_what_the_font_lacks() {
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        let sans = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+        if !std::path::Path::new(sans).exists() {
+            return;
+        }
+        crate::app::init("nirukit-test");
+        let mut t = Text::new(Some(DEJAVU))
+            .unwrap()
+            .with_symbols("DejaVu Sans", &[sans]);
+        // U+4DC0 (a hexagram) is in DejaVu Sans, not in DejaVu Sans Mono.
+        assert!(t.has('\u{4dc0}'));
+        assert!(t.glyph('\u{4dc0}', t.size(15.0)).is_some());
+        let mut t = Text::new(Some(DEJAVU)).unwrap().without_symbols();
+        assert!(!t.has('\u{4dc0}') && t.has('a'));
+    }
+
+    #[test]
+    fn a_font_file_is_mapped_once() {
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        let maps = || {
+            std::fs::read_to_string("/proc/self/maps")
+                .unwrap_or_default()
+                .lines()
+                .filter(|l| l.ends_with("DejaVuSansMono.ttf"))
+                .count()
+        };
+        let _a = Text::new(Some(DEJAVU)).unwrap();
+        let before = maps();
+        for _ in 0..5 {
+            let _b = Text::new(Some(DEJAVU)).unwrap();
+        }
+        assert_eq!(maps(), before);
+    }
+
+    #[test]
+    fn a_cached_font_answer_is_stale_after_fontconfig_changes() {
+        let d = std::env::temp_dir().join(format!("nirukit-fresh-{}", std::process::id()));
+        let fc = d.join("fontconfig");
+        std::fs::create_dir_all(&fc).unwrap();
+        let cache = d.join("font.txt");
+        assert!(!fresh_against(&cache, &[&fc]));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&cache, "x").unwrap();
+        assert!(fresh_against(&cache, &[&fc, &d.join("missing")]));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(fc.join("new-cache"), "x").unwrap();
+        assert!(!fresh_against(&cache, &[&fc]));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

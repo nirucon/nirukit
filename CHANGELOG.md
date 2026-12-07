@@ -2,8 +2,9 @@
 
 ## 0.5.0
 
-What NIRULOCK, NIRUSCREENSAVER, NIRUDISPLAY, NIRUDICTATE, NIRU Theme
-Selector and NIRU Wallpaper need to move onto NIRUKIT, and the X layer the
+What NIRUBAR, NIRUNOTIFY, NIRULOCK, NIRUSCREENSAVER, NIRUDISPLAY,
+NIRUDICTATE, NIRU Theme Selector and NIRU Wallpaper need to move onto
+NIRUKIT, and the X layer the
 file manager family (NIRUFM, NIRUPRODRIVE, NIRUEDITVIEW) carried on its
 own. All additive for the apps already on NIRUKIT: every new `App` method
 has a default, nothing that 0.4.0 had changes its signature or its pixels,
@@ -28,6 +29,13 @@ The text helpers several apps asked for at once are one set
   only, for the few words of an overlay.
 - `Text::metrics(px)` returns `Metrics { ascent, descent, line_gap }`,
   unrounded (`Size` keeps them in whole pixels).
+- For apps that blend text themselves: `Text::glyph(c, size)` hands out
+  the cached mask `draw` puts down (`Glyph`), `Text::ink_width` the
+  unrounded width of a glyph's ink, `Text::has` whether a character can be
+  drawn at all.
+- The fallback font: the suite's symbol fonts by default,
+  `Text::with_symbols(pattern, files)` for another,
+  `Text::without_symbols()` for none.
 
 ### Event loop and tools
 
@@ -42,7 +50,7 @@ The text helpers several apps asked for at once are one set
   `GOLDEN_ROOT` of their own per app and run; every recipe starts Xvfb with
   `-noreset`.
 - The CI downstream job checks all eleven apps (NIRUFM, NIRUEDITVIEW,
-  NIRUPRODRIVE, NIRUTODAY and NIRUFLOW joined after 0.4.0) and lists the six
+  NIRUPRODRIVE, NIRUTODAY and NIRUFLOW joined after 0.4.0) and lists the eight
   apps that move to NIRUKIT with this release; until an app's main depends
   on NIRUKIT it is reported as SKIP (`DOWNSTREAM_UNMIGRATED`), from then on
   it is checked like the others. It uses two Xvfb displays,
@@ -101,6 +109,39 @@ nothing, and the new atoms are asked for only when first used.
   `NIRUKIT_XVFB`): a drag and drop between two windows of one program, a
   refused and a cancelled drag, selections with INCR, xclip both ways, a
   fake system tray, and the shell painting a pop-up and a second window.
+
+### For NIRUBAR and NIRUNOTIFY
+
+What both need to take their fonts and glyphs from the text layer while
+they keep blending text into X pixmaps themselves.
+
+- `Text::glyph(c, size) -> Option<Glyph>`: the cached coverage mask of a
+  character (`x`, `y`, `w`, `h`, `coverage`), the same mask `Text::draw`
+  puts down, for an app that blends glyphs over a known background and
+  uploads them itself.
+- `Text::ink_width(c, size)`: the unrounded width of a glyph's ink (NIRUBAR
+  gives an icon wider than 1.1 cells two cells).
+- `Text::with_symbols(pattern, files)`: another fallback font for the
+  characters the font lacks than the suite's symbol fonts (NIRUBAR: a Nerd
+  Fonts symbols package or Font Awesome), still loaded only on first need.
+- `Text::without_symbols()`: no fallback font at all; a missing character
+  is the font's own missing-glyph box (NIRUNOTIFY).
+- A font file is mapped once per process (keyed by device, inode, size and
+  change time): an app that builds a new `Text` at every reload no longer
+  adds a mapping each time.
+- The cached `fc-match` answer is used only while it is newer than
+  fontconfig's cache folders (`$XDG_CACHE_HOME/fontconfig`,
+  `/var/cache/fontconfig`, `/usr/lib/fontconfig/cache`): a font installed
+  after the first start is found at the next start, as it was when the
+  core apps ran `fc-match` every time. Two or three `stat` calls.
+- Golden images of NIRUBAR (`golden/nirubar.sh`, 21 images: the bar with
+  fixture modules in text and icons, with the given font and the one
+  fontconfig picks, three panels and a live theme change, in three themes)
+  and of NIRUNOTIFY (`golden/nirunotify.sh`, 15 images: a stack of
+  notifications, missing glyphs, the volume and brightness OSD and a live
+  theme change, in three themes); both recipes are in `tools/golden.sh`.
+  Both set `DBUS_SESSION_BUS_ADDRESS=disabled:` (or run their own
+  `dbus-run-session`), so no session bus is autolaunched.
 
 ### For NIRULOCK and NIRUSCREENSAVER
 
