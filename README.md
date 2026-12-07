@@ -66,6 +66,10 @@ both in a private Xvfb must match:
 - NIRUEDITVIEW: a picture with help, details, the gallery, the slideshow,
   light, straighten and crop, the empty window, a PDF with find and the
   pages view, and a form being filled in, in three themes (42 images).
+- NIRU Theme Selector: the grid, another theme's preview, the Signature
+  pictures, filtering, the hidden chip, an invalid theme, help, importing,
+  Browse, removing, focus and the compact layouts, in three themes, from a
+  stand-in for `niructl` with fixed test pictures (39 images).
 
 A binary may not grow by more than 10 %.
 
