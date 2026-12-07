@@ -1,6 +1,7 @@
 #!/bin/sh
 # Golden images of NIRUSEC: every view (--open) with the test-only fixture
-# helper of the NIRUSEC checkout (no root, canned answers), the firewall
+# helper of the NIRUSEC checkout (no root, canned answers, fixed host probes,
+# a stopped clock), the firewall
 # scrolled to its end, the rule drop-down open, in three themes.
 #
 #   golden/nirusec.sh NIRUSEC_CHECKOUT BINARY OUT_DIR [DISPLAY_NUMBER]
@@ -12,6 +13,11 @@ cleanup() { for p in $PIDS; do kill "$p" 2>/dev/null || true; done; rm -rf "$SB"
 trap cleanup EXIT INT TERM
 export HOME=$SB/home XDG_CONFIG_HOME=$SB/config XDG_STATE_HOME=$SB/state XDG_CACHE_HOME=$SB/cache TZ=UTC
 export NIRUSEC_HELPER=$SRC/tests/gui/fixture-helper NIRUSEC_TEST_STATE_DIR=$SB/tx NIRU_UI_TRACE=1
+# Test-only hooks of the fixture helper mode: the host probes (hostname, ports,
+# SSH sessions, updates, firmware, Docker, logs) come from a fixed file and the
+# clock is stopped, so the "checked" ages and times never move. NIRUSEC builds
+# without these hooks ignore them and show the live machine.
+export NIRUSEC_TEST_PROBES=$SRC/tests/gui/golden-probes.json NIRUSEC_TEST_NOW=1764003600
 mkdir -p "$HOME" "$XDG_CONFIG_HOME/niruwm" "$SB/tx" "$OUT"
 unset DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY || true
 Xvfb "$D" -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
