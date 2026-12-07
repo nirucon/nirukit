@@ -11,6 +11,7 @@
 # niruprodrive, nirutoday, nirufm, niruflow, nirueditview or nirudisplay.
 # niruprodrive, nirutoday, nirufm, niruflow, nirueditview,
 # niruthemeselector or niruwallpaper.
+# niruprodrive, nirutoday, nirufm, niruflow, nirueditview or nirudictate.
 # APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame or
 # niruflow.
 # The first two use the screenshot runs of their own tests/xvfb.sh
@@ -34,6 +35,7 @@ niruprodrive) sh "$HERE/golden/niruprodrive.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.l
 niruflow) sh "$HERE/golden/niruflow.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirusys) sh "$HERE/golden/nirusys.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirutoday) sh "$HERE/golden/nirutoday.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
+nirudictate) sh "$HERE/golden/nirudictate.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirueditview) sh "$HERE/golden/nirueditview.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 nirulock) sh "$HERE/golden/nirulock.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;
 niruscreensaver) sh "$HERE/golden/niruscreensaver.sh" "$SRC" "$BIN" "$OUT" $N >"$OUT.log" 2>&1 ;;

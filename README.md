@@ -10,6 +10,7 @@ each app.
 | `text` | The suite's monospace font, memory-mapped, cached glyph masks; the `fc-match` answer is cached between starts. |
 | `pixfont` | The 8x8 retro pixel font. |
 | `theme` | The live NIRUX theme, read the way NIRUWM reads it. Without the default `toml` feature a small parser of the subset the theme files use reads them (about 200 KB less binary). |
+| `overlay` | An overlay that clicks pass through: a 32-bit picture at the bottom centre of the screen, translucent with a compositor, shaped without. |
 | `x` | The window, shared-memory upload, the keyboard map, the single-instance claim, the CLIPBOARD, further windows (pop-ups, a drag label, a tray icon, a second window). |
 | `clip` | Selections beyond text: files, PNG and any target, with INCR both ways; the `text/uri-list` and `x-special/gnome-copied-files` formats. |
 | `xdnd` | Drag and drop with other programs (XDND 5), as source and target, and the drag label. |
@@ -119,6 +120,10 @@ both in a private Xvfb must match:
   end of the grid, Signature pictures, help, My wallpapers, "Add pictures",
   two screens and a small window, in three themes, from a stand-in for
   `niructl` with fixed test pictures and screens (30 images).
+
+- NIRUDICTATE: the overlay in ten states (test hook, shaped and over
+  picom) and every tab of the control panel, the service idle, an open
+  drop-down list and the narrow layout, in three themes (96 images).
 
 A binary may not grow by more than 10 %.
 

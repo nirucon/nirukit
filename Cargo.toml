@@ -9,7 +9,7 @@ repository = "https://github.com/nirucon/nirukit"
 publish = false
 
 [dependencies]
-x11rb = { version = "0.13", features = ["shm"] }
+x11rb = { version = "0.13", features = ["shm", "randr", "shape"] }
 ab_glyph = "0.2"
 libc = "0.2"
 toml = { version = "0.8", optional = true }
