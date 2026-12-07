@@ -80,8 +80,10 @@ pub enum Key {
 /// types, whatever Shift took to type it: `?` is Shift+/ on one layout and
 /// a key of its own on another. With Ctrl or Alt a letter matches the key
 /// that types it, case blind (`Ctrl+N` is Ctrl and the N key), and Shift
-/// must be as written (`Ctrl+Shift+N`). Named keys (`Esc`,
-/// `F1`, `Up`) match with exactly the modifiers written.
+/// must be as written (`Ctrl+Shift+N`). Another character with Ctrl or
+/// Alt matches what the key types (`Ctrl++`, whatever Shift it took) or the
+/// bare key with Shift as written (`Ctrl+Shift+0` is not `Ctrl+0`). Named
+/// keys (`Esc`, `F1`, `Up`) match with exactly the modifiers written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chord {
     pub key: Key,
@@ -225,7 +227,10 @@ impl Chord {
                 if c.is_ascii_alphabetic() {
                     base == Some(c) && k.shift == self.shift
                 } else {
-                    k.ch == Some(c) || base == Some(c)
+                    // What the key types (Ctrl++ is Ctrl+Shift+= on a US
+                    // layout), or the unshifted key with Shift as written
+                    // (Ctrl+Shift+0 is not Ctrl+0).
+                    k.ch == Some(c) || (base == Some(c) && k.shift == self.shift)
                 }
             }
         }
@@ -721,6 +726,19 @@ mod tests {
         // Ctrl+Shift+O, typed as Ctrl+Shift+o (keysym O, base o).
         assert_eq!(m.lookup(&ev('O' as u32, true, true)), Some(A::Old));
         assert_eq!(m.lookup(&ev('o' as u32, true, false)), None);
+        // Ctrl with a symbol: what the key types, or the bare key with
+        // Shift as written.
+        let z: Keymap<A> =
+            Keymap::new()
+                .bind("Ctrl+0", A::New, "Reset")
+                .bind("Ctrl++", A::Open, "Larger");
+        let mut shift0 = ev(')' as u32, true, true);
+        shift0.base = '0' as u32;
+        assert_eq!(z.lookup(&shift0), None);
+        assert_eq!(z.lookup(&ev('0' as u32, true, false)), Some(A::New));
+        let mut plus = ev('+' as u32, true, true);
+        plus.base = '=' as u32;
+        assert_eq!(z.lookup(&plus), Some(A::Open));
     }
 
     #[test]
