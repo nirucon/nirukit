@@ -7,7 +7,14 @@
 //! - [`pixfont`]: the 8x8 retro pixel font.
 //! - [`theme`]: the live NIRUX theme, read like NIRUWM reads it.
 //! - [`x`]: the window, shared-memory upload, the keyboard map, the
-//!   single-instance claim.
+//!   single-instance claim, and further windows (pop-ups, a drag label, a
+//!   tray icon, a second window).
+//! - [`clip`]: selections beyond text (files, PNG, any target) with INCR,
+//!   and the file list formats (`text/uri-list`,
+//!   `x-special/gnome-copied-files`).
+//! - [`xdnd`]: drag and drop with other programs (XDND 5), both ways,
+//!   and the drag label.
+//! - [`tray`]: an icon in the system tray of a bar (XEmbed).
 //! - [`shell`]: the event loop and the [`shell::App`] trait: damage-only
 //!   redraws, live theme reload, no wake-up while idle.
 //! - [`widgets`]: an immediate-mode widget layer (labels, buttons, check
@@ -21,12 +28,15 @@
 #![allow(dead_code)]
 pub mod app;
 pub mod canvas;
+pub mod clip;
 pub mod pixfont;
 pub mod shell;
 pub mod text;
 pub mod theme;
+pub mod tray;
 pub mod widgets;
 pub mod x;
+pub mod xdnd;
 
 /// The NIRUKIT version, for `--version` lines.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

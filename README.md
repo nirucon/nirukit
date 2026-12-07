@@ -10,7 +10,10 @@ each app.
 | `text` | The suite's monospace font, memory-mapped, cached glyph masks; the `fc-match` answer is cached between starts. |
 | `pixfont` | The 8x8 retro pixel font. |
 | `theme` | The live NIRUX theme, read the way NIRUWM reads it. |
-| `x` | The window, shared-memory upload, the keyboard map, the single-instance claim, the CLIPBOARD. |
+| `x` | The window, shared-memory upload, the keyboard map, the single-instance claim, the CLIPBOARD, further windows (pop-ups, a drag label, a tray icon, a second window). |
+| `clip` | Selections beyond text: files, PNG and any target, with INCR both ways; the `text/uri-list` and `x-special/gnome-copied-files` formats. |
+| `xdnd` | Drag and drop with other programs (XDND 5), as source and target, and the drag label. |
+| `tray` | An icon in the system tray of a bar (XEmbed, `_NET_SYSTEM_TRAY_Sn`). |
 | `shell` | The event loop and the `App` trait: damage-only redraws, live theme reload, no wake-up while idle. |
 | `widgets` | Immediate-mode widgets (buttons, drop-downs, text fields, scroll regions, a modal layer) painted from a display list; `Widgets` runs them in the event loop. |
 | `app` | The program's name and what follows from it: `NAME_TRACE`, `NAME_TIMING`, `_NAME_OPEN`, `~/.cache/name`. |
@@ -26,6 +29,42 @@ fn main() {
     // ... build an App and call nirukit::shell::run
 }
 ```
+
+## The X layer
+
+What the file manager family did with X on its own, as general APIs (see
+`docs/x-layer-migration.md` for the move of each app):
+
+- Further windows: `X::open_sub(&SubSpec { kind, pos, size, title })` with
+  `SubKind::Normal` (a second managed window), `Popup` (a menu;
+  `X::grab_popup` holds pointer and keys), `Label` (follows the pointer)
+  or `Tray`. `X::show_sub`, `hide_sub`, `close_sub`, `damage`,
+  `put_canvas`. In the shell, `App::paint_window(win, frame)` paints a
+  damaged window whole, `App::sub_mouse`, `sub_release`, `sub_key` and
+  `sub_close` get its input, and `App::update(x)` is called once per pass
+  to use the X side. Single-window apps change nothing.
+- Selections: `clip::Offer::text`, `text_with_text`, `files` (copy or cut)
+  and `png`, or any target with `Offer::add`;
+  `X::own_selection(selection, offer)` owns and `X::serve` answers
+  (TARGETS, the targets, refusals), with INCR above one request.
+  `X::request_selection(selection, target, time)` asks and `X::receive`
+  reads the answer, INCR pieces too; on the shell it comes to
+  `App::pasted_data`.
+- Drag and drop: `xdnd::Target` (`handle` gives `DropEv::Enter`,
+  `Position`, `Leave`, `Drop`, `Data`; answer with `status`, `fetch`,
+  `finish`) and `xdnd::Source` (`start` with the types and an `Offer`,
+  `motion`, `handle`, `release`, `cancel`); `xdnd::Msg` encodes and
+  decodes the messages; `xdnd::Label` and `xdnd::label_canvas` show what
+  a drag carries.
+- Tray: `tray::Tray::new(x, title)`, `dock`, `handle` (`TrayEv::Docked`,
+  `Undocked`, `Paint`, `Click`, `Hover`), `paint(x, |canvas| ..)`,
+  `set_tooltip`.
+
+`tools/xvfb-tests.sh [DISPLAY_NUMBER]` runs the integration tests in a
+private Xvfb: a drag between two windows of one program, a refused and a
+cancelled drag, 20 MiB over INCR between two connections and both ways with
+xclip, a fake tray docking, painting and losing the icon, and the shell
+painting a pop-up and a second window.
 
 ## Apps on NIRUKIT
 

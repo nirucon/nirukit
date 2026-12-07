@@ -2,7 +2,13 @@
 //! redirect), a keyboard map, mouse cursors, and sending tiles of the
 //! picture with MIT-SHM (one shared segment the size of the largest tile)
 //! or, without it, `PutImage` in slices that fit the request size.
+//!
+//! More windows of the same program ([`X::open_sub`]): a second normal
+//! window, a pop-up menu, a label that follows the pointer, a tray icon.
+//! Each has its own size, map state and damage; the shell paints damaged
+//! ones through [`crate::shell::App::paint_window`].
 use crate::canvas::{Canvas, Rect};
+use crate::clip::Clip;
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::properties::{WmHints, WmSizeHints};
 use x11rb::protocol::shm::ConnectionExt as _;
@@ -78,6 +84,81 @@ pub struct X {
     keysyms: Vec<u32>,
     cursors: [u32; 3],
     pointer: Pointer,
+    screen_no: usize,
+    class: String,
+    ext: Option<Ext>,
+    subs: Vec<Sub>,
+    pub(crate) clip: Clip,
+}
+
+/// The atoms of selections, drag and drop and the system tray, asked for
+/// the first time something needs them ([`X::ext`]): apps that use none of
+/// it start as before.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ext {
+    pub utf8: Atom,
+    pub clipboard: Atom,
+    pub targets: Atom,
+    pub incr: Atom,
+    pub text: Atom,
+    pub uri_list: Atom,
+    pub gnome_copied: Atom,
+    pub png: Atom,
+    pub xdnd_aware: Atom,
+    pub xdnd_enter: Atom,
+    pub xdnd_position: Atom,
+    pub xdnd_status: Atom,
+    pub xdnd_leave: Atom,
+    pub xdnd_drop: Atom,
+    pub xdnd_finished: Atom,
+    pub xdnd_selection: Atom,
+    pub xdnd_type_list: Atom,
+    pub xdnd_copy: Atom,
+    pub xdnd_move: Atom,
+    /// Where dropped data is read into (`_NIRUKIT_DND`).
+    pub dnd_prop: Atom,
+    /// `_NET_SYSTEM_TRAY_Sn` of this screen.
+    pub tray_selection: Atom,
+    pub tray_opcode: Atom,
+    pub manager: Atom,
+    pub xembed_info: Atom,
+    pub net_wm_window_type_popup_menu: Atom,
+}
+
+/// The kinds of further windows ([`X::open_sub`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubKind {
+    /// A second top-level window the window manager manages (same
+    /// `WM_CLASS`, its own title, closed with [`crate::shell::App::sub_close`]).
+    Normal,
+    /// A pop-up menu: override redirect, save-under, keys and buttons,
+    /// `_NET_WM_WINDOW_TYPE_POPUP_MENU`. [`X::grab_popup`] holds the pointer
+    /// and keys while it is up.
+    Popup,
+    /// A label that follows the pointer (a drag's): override redirect,
+    /// save-under, no input.
+    Label,
+    /// A system tray icon (XEmbed), see [`crate::tray::Tray`].
+    Tray,
+}
+
+/// A further window: where it opens, its size, title and kind.
+pub struct SubSpec<'a> {
+    pub kind: SubKind,
+    pub pos: (i32, i32),
+    pub size: (u16, u16),
+    pub title: &'a str,
+}
+
+/// A further window of the program and what is known of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Sub {
+    pub win: Window,
+    pub kind: SubKind,
+    pub w: i32,
+    pub h: i32,
+    pub mapped: bool,
+    damaged: bool,
 }
 
 pub struct Spec<'a> {
@@ -299,6 +380,11 @@ impl X {
             keysyms: map.keysyms,
             cursors,
             pointer: Pointer::Arrow,
+            screen_no: screen,
+            class: wm_class,
+            ext: None,
+            subs: Vec::new(),
+            clip: Clip::default(),
         };
         x.make_shm();
         x.set_title(sp.title)?;
@@ -761,6 +847,496 @@ impl X {
             out.push(Rect::new(r.x, y, r.w.min(TILE_PIXELS as i32), h));
             y += h;
         }
+    }
+}
+
+// ------------------------------------------------------------ more windows
+
+impl X {
+    /// The atoms of selections, drag and drop and the tray, asked for in
+    /// one round trip the first time.
+    pub fn ext(&mut self) -> Ext {
+        if let Some(e) = self.ext {
+            return e;
+        }
+        let tray = format!("_NET_SYSTEM_TRAY_S{}", self.screen_no);
+        let names: [&str; 22] = [
+            "INCR",
+            "TEXT",
+            "text/uri-list",
+            "x-special/gnome-copied-files",
+            "image/png",
+            "XdndAware",
+            "XdndEnter",
+            "XdndPosition",
+            "XdndStatus",
+            "XdndLeave",
+            "XdndDrop",
+            "XdndFinished",
+            "XdndSelection",
+            "XdndTypeList",
+            "XdndActionCopy",
+            "XdndActionMove",
+            "_NIRUKIT_DND",
+            &tray,
+            "_NET_SYSTEM_TRAY_OPCODE",
+            "MANAGER",
+            "_XEMBED_INFO",
+            "_NET_WM_WINDOW_TYPE_POPUP_MENU",
+        ];
+        // Ask for all and wait once: one round trip.
+        let cookies: Vec<_> = names
+            .iter()
+            .map(|n| self.c.intern_atom(false, n.as_bytes()))
+            .collect();
+        let mut g = [0u32; 22];
+        for (i, ck) in cookies.into_iter().enumerate() {
+            g[i] = ck
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .map(|r| r.atom)
+                .unwrap_or(0);
+        }
+        let e = Ext {
+            utf8: self.atoms.utf8,
+            clipboard: self.atoms.clipboard,
+            targets: self.atoms.targets,
+            incr: g[0],
+            text: g[1],
+            uri_list: g[2],
+            gnome_copied: g[3],
+            png: g[4],
+            xdnd_aware: g[5],
+            xdnd_enter: g[6],
+            xdnd_position: g[7],
+            xdnd_status: g[8],
+            xdnd_leave: g[9],
+            xdnd_drop: g[10],
+            xdnd_finished: g[11],
+            xdnd_selection: g[12],
+            xdnd_type_list: g[13],
+            xdnd_copy: g[14],
+            xdnd_move: g[15],
+            dnd_prop: g[16],
+            tray_selection: g[17],
+            tray_opcode: g[18],
+            manager: g[19],
+            xembed_info: g[20],
+            net_wm_window_type_popup_menu: g[21],
+        };
+        self.ext = Some(e);
+        e
+    }
+
+    /// An atom by name (a round trip; 0 when the server refuses).
+    pub fn atom(&self, name: &str) -> Atom {
+        self.c
+            .intern_atom(false, name.as_bytes())
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| r.atom)
+            .unwrap_or(0)
+    }
+
+    /// The screen number of the connection.
+    pub fn screen_no(&self) -> usize {
+        self.screen_no
+    }
+
+    /// Open a further window (unmapped; [`X::show_sub`] shows it, a tray
+    /// icon is shown by the tray).
+    pub fn open_sub(&mut self, sp: &SubSpec) -> Res<Window> {
+        let ext = self.ext();
+        let c = &self.c;
+        let s = &c.setup().roots[self.screen_no];
+        let (black, visual) = (s.black_pixel, s.root_visual);
+        let win = c.generate_id()?;
+        let (depth, vis, aux) = match sp.kind {
+            SubKind::Normal => {
+                let ev = EventMask::EXPOSURE
+                    | EventMask::BUTTON_PRESS
+                    | EventMask::BUTTON_RELEASE
+                    | EventMask::POINTER_MOTION
+                    | EventMask::LEAVE_WINDOW
+                    | EventMask::STRUCTURE_NOTIFY
+                    | EventMask::VISIBILITY_CHANGE
+                    | EventMask::KEY_PRESS
+                    | EventMask::FOCUS_CHANGE
+                    | EventMask::PROPERTY_CHANGE;
+                (
+                    self.depth,
+                    visual,
+                    CreateWindowAux::new()
+                        .background_pixel(black)
+                        .bit_gravity(Gravity::NORTH_WEST)
+                        .event_mask(ev),
+                )
+            }
+            // As NIRUPRODRIVE's menu.
+            SubKind::Popup => (
+                self.depth,
+                visual,
+                CreateWindowAux::new()
+                    .override_redirect(1)
+                    .save_under(1)
+                    .event_mask(
+                        EventMask::EXPOSURE
+                            | EventMask::BUTTON_PRESS
+                            | EventMask::BUTTON_RELEASE
+                            | EventMask::POINTER_MOTION
+                            | EventMask::KEY_PRESS,
+                    ),
+            ),
+            // As NIRUFM's drag label.
+            SubKind::Label => (
+                x11rb::COPY_DEPTH_FROM_PARENT,
+                x11rb::COPY_FROM_PARENT,
+                CreateWindowAux::new()
+                    .override_redirect(1)
+                    .save_under(1)
+                    .background_pixel(0),
+            ),
+            // As NIRUPRODRIVE's tray icon.
+            SubKind::Tray => (
+                self.depth,
+                visual,
+                CreateWindowAux::new().background_pixel(black).event_mask(
+                    EventMask::EXPOSURE
+                        | EventMask::BUTTON_PRESS
+                        | EventMask::STRUCTURE_NOTIFY
+                        | EventMask::ENTER_WINDOW
+                        | EventMask::LEAVE_WINDOW,
+                ),
+            ),
+        };
+        c.create_window(
+            depth,
+            win,
+            self.root,
+            sp.pos.0 as i16,
+            sp.pos.1 as i16,
+            sp.size.0.max(1),
+            sp.size.1.max(1),
+            0,
+            WindowClass::INPUT_OUTPUT,
+            vis,
+            &aux,
+        )?;
+        let named = matches!(sp.kind, SubKind::Normal | SubKind::Tray);
+        if named {
+            c.change_property8(
+                PropMode::REPLACE,
+                win,
+                AtomEnum::WM_CLASS,
+                AtomEnum::STRING,
+                self.class.as_bytes(),
+            )?;
+            c.change_property32(
+                PropMode::REPLACE,
+                win,
+                self.atoms.net_wm_pid,
+                AtomEnum::CARDINAL,
+                &[std::process::id()],
+            )?;
+        }
+        match sp.kind {
+            SubKind::Normal => {
+                c.change_property32(
+                    PropMode::REPLACE,
+                    win,
+                    self.atoms.wm_protocols,
+                    AtomEnum::ATOM,
+                    &[self.atoms.wm_delete],
+                )?;
+            }
+            SubKind::Popup => {
+                c.change_property32(
+                    PropMode::REPLACE,
+                    win,
+                    self.atoms.net_wm_window_type,
+                    AtomEnum::ATOM,
+                    &[ext.net_wm_window_type_popup_menu],
+                )?;
+            }
+            SubKind::Tray => {
+                // XEmbed version 0, flags: mapped.
+                c.change_property32(
+                    PropMode::REPLACE,
+                    win,
+                    ext.xembed_info,
+                    ext.xembed_info,
+                    &[0, 1],
+                )?;
+            }
+            SubKind::Label => {}
+        }
+        if named {
+            for (prop, kind) in [
+                (self.atoms.net_wm_name, self.atoms.utf8),
+                (AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()),
+            ] {
+                c.change_property8(PropMode::REPLACE, win, prop, kind, sp.title.as_bytes())?;
+            }
+        }
+        self.subs.push(Sub {
+            win,
+            kind: sp.kind,
+            w: sp.size.0.max(1) as i32,
+            h: sp.size.1.max(1) as i32,
+            mapped: false,
+            damaged: false,
+        });
+        Ok(win)
+    }
+
+    /// The further windows.
+    pub fn subs(&self) -> &[Sub] {
+        &self.subs
+    }
+
+    pub fn sub(&self, win: Window) -> Option<&Sub> {
+        self.subs.iter().find(|s| s.win == win)
+    }
+
+    fn sub_mut(&mut self, win: Window) -> Option<&mut Sub> {
+        self.subs.iter_mut().find(|s| s.win == win)
+    }
+
+    /// One of the further windows (not the main one).
+    pub fn is_sub(&self, win: Window) -> bool {
+        win != x11rb::NONE && self.subs.iter().any(|s| s.win == win)
+    }
+
+    /// Move, size, raise and map a further window; it is painted again.
+    pub fn show_sub(&mut self, win: Window, pos: Option<(i32, i32)>, size: Option<(u32, u32)>) {
+        let mut aux = ConfigureWindowAux::new().stack_mode(StackMode::ABOVE);
+        if let Some((x, y)) = pos {
+            aux = aux.x(x).y(y);
+        }
+        if let Some((w, h)) = size {
+            aux = aux.width(w.max(1)).height(h.max(1));
+        }
+        let _ = self.c.configure_window(win, &aux);
+        let _ = self.c.map_window(win);
+        if let Some(s) = self.sub_mut(win) {
+            if let Some((w, h)) = size {
+                s.w = w.max(1) as i32;
+                s.h = h.max(1) as i32;
+            }
+            s.mapped = true;
+            s.damaged = true;
+        }
+        let _ = self.c.flush();
+    }
+
+    /// Unmap a further window.
+    pub fn hide_sub(&mut self, win: Window) {
+        let _ = self.c.unmap_window(win);
+        if let Some(s) = self.sub_mut(win) {
+            s.mapped = false;
+            s.damaged = false;
+        }
+        let _ = self.c.flush();
+    }
+
+    /// Destroy a further window.
+    pub fn close_sub(&mut self, win: Window) {
+        if self.is_sub(win) {
+            let _ = self.c.destroy_window(win);
+            self.subs.retain(|s| s.win != win);
+            let _ = self.c.flush();
+        }
+    }
+
+    /// Paint a further window again (at the shell's next pass).
+    pub fn damage(&mut self, win: Window) {
+        if let Some(s) = self.sub_mut(win) {
+            s.damaged = true;
+        }
+    }
+
+    /// The mapped further windows that need painting; their damage is
+    /// cleared.
+    pub fn take_damaged(&mut self, out: &mut Vec<Window>) {
+        for s in &mut self.subs {
+            if s.damaged && s.mapped {
+                out.push(s.win);
+            }
+            s.damaged = false;
+        }
+    }
+
+    /// Keep the map state, size and damage of further windows up to date.
+    /// Returns the window when the event was about one of them (also
+    /// input: the shell then leaves it out of the main window's handling).
+    pub fn sub_event(&mut self, ev: &x11rb::protocol::Event) -> Option<Window> {
+        use x11rb::protocol::Event as E;
+        let win = match ev {
+            E::Expose(e) => e.window,
+            E::ConfigureNotify(e) => e.window,
+            E::MapNotify(e) => e.window,
+            E::UnmapNotify(e) => e.window,
+            E::ReparentNotify(e) => e.window,
+            E::DestroyNotify(e) => e.window,
+            E::VisibilityNotify(e) => e.window,
+            E::KeyPress(e) => e.event,
+            E::KeyRelease(e) => e.event,
+            E::ButtonPress(e) => e.event,
+            E::ButtonRelease(e) => e.event,
+            E::MotionNotify(e) => e.event,
+            E::EnterNotify(e) => e.event,
+            E::LeaveNotify(e) => e.event,
+            E::FocusIn(e) => e.event,
+            E::FocusOut(e) => e.event,
+            E::ClientMessage(e) => e.window,
+            _ => return None,
+        };
+        let s = self.sub_mut(win)?;
+        match ev {
+            E::Expose(e) if e.count == 0 => s.damaged = true,
+            E::ConfigureNotify(e) => {
+                let (w, h) = (e.width as i32, e.height as i32);
+                if (w, h) != (s.w, s.h) {
+                    s.w = w;
+                    s.h = h;
+                    s.damaged = true;
+                }
+            }
+            E::MapNotify(_) => {
+                s.mapped = true;
+                s.damaged = true;
+            }
+            E::UnmapNotify(_) => s.mapped = false,
+            E::DestroyNotify(_) => self.subs.retain(|s| s.win != win),
+            _ => {}
+        }
+        Some(win)
+    }
+
+    /// Copy a whole canvas to window `win` at (0, 0), in `PutImage` slices
+    /// that fit the request size (small windows: menus, labels, icons).
+    pub fn put_canvas(&self, win: Window, cv: &Canvas) {
+        let t = cv.tile;
+        if t.is_empty() {
+            return;
+        }
+        let bytes = cv.as_bytes();
+        let max = self.c.maximum_request_bytes().saturating_sub(64).max(4096);
+        let row_bytes = t.w as usize * 4;
+        let rows = (max / row_bytes.max(1)).max(1);
+        let mut y = 0usize;
+        while y < t.h as usize {
+            let n = rows.min(t.h as usize - y);
+            let _ = self.c.put_image(
+                ImageFormat::Z_PIXMAP,
+                win,
+                self.gc,
+                t.w as u16,
+                n as u16,
+                0,
+                y as i16,
+                0,
+                self.depth,
+                &bytes[y * row_bytes..(y + n) * row_bytes],
+            );
+            y += n;
+        }
+        let _ = self.c.flush();
+    }
+
+    /// Set a window's title (`_NET_WM_NAME` and `WM_NAME`): a further
+    /// window, or the tooltip of a tray icon.
+    pub fn set_title_of(&self, win: Window, title: &str) -> Res<()> {
+        self.c.change_property8(
+            PropMode::REPLACE,
+            win,
+            self.atoms.net_wm_name,
+            self.atoms.utf8,
+            title.as_bytes(),
+        )?;
+        self.c.change_property8(
+            PropMode::REPLACE,
+            win,
+            AtomEnum::WM_NAME,
+            AtomEnum::STRING,
+            title.as_bytes(),
+        )?;
+        Ok(())
+    }
+
+    /// Hold the pointer and the keyboard for a pop-up: clicks outside it
+    /// come to it (to close it). The pointer grab is tried for up to 0.2 s
+    /// (the click that opened the pop-up may still hold it), as
+    /// NIRUPRODRIVE's menu does.
+    pub fn grab_popup(&self, win: Window) {
+        for _ in 0..20 {
+            let g = self
+                .c
+                .grab_pointer(
+                    true,
+                    win,
+                    EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION,
+                    GrabMode::ASYNC,
+                    GrabMode::ASYNC,
+                    x11rb::NONE,
+                    x11rb::NONE,
+                    x11rb::CURRENT_TIME,
+                )
+                .ok()
+                .and_then(|c| c.reply().ok());
+            if g.is_some_and(|r| r.status == GrabStatus::SUCCESS) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let _ = self.c.grab_keyboard(
+            true,
+            win,
+            x11rb::CURRENT_TIME,
+            GrabMode::ASYNC,
+            GrabMode::ASYNC,
+        );
+        let _ = self.c.flush();
+    }
+
+    /// Hold the pointer for a drag out of `win`: motion and buttons come
+    /// to it wherever the pointer is (as NIRUFM's drags).
+    pub fn grab_drag(&self, win: Window) {
+        let mask = EventMask::POINTER_MOTION | EventMask::BUTTON_RELEASE | EventMask::BUTTON_PRESS;
+        let _ = self.c.grab_pointer(
+            false,
+            win,
+            mask,
+            GrabMode::ASYNC,
+            GrabMode::ASYNC,
+            x11rb::NONE,
+            x11rb::NONE,
+            x11rb::CURRENT_TIME,
+        );
+        let _ = self.c.flush();
+    }
+
+    /// Let the pointer and keyboard go.
+    pub fn ungrab(&self) {
+        let _ = self.c.ungrab_pointer(x11rb::CURRENT_TIME);
+        let _ = self.c.ungrab_keyboard(x11rb::CURRENT_TIME);
+        let _ = self.c.flush();
+    }
+
+    /// A root position in window `win`'s coordinates ((-1, -1) when it
+    /// cannot be asked).
+    pub fn to_window(&self, win: Window, x: i16, y: i16) -> (i32, i32) {
+        self.c
+            .translate_coordinates(self.root, win, x, y)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| (r.dst_x as i32, r.dst_y as i32))
+            .unwrap_or((-1, -1))
+    }
+
+    /// The size of the screen.
+    pub fn screen_size(&self) -> (i32, i32) {
+        self.screen
     }
 }
 
