@@ -165,7 +165,7 @@ jobs:
           sudo apt-get install -y xvfb xdotool x11-utils xclip ffmpeg python3-pil fonts-dejavu-core fontconfig \
             fonts-liberation libsidplayfp-dev pkg-config g++ imagemagick poppler-utils shared-mime-info \
             libpam0g-dev cmake picom x11-xkb-utils procps x11-xserver-utils xfonts-base pulseaudio-utils \
-            libnotify-bin libglib2.0-bin dbus-x11
+            libnotify-bin libglib2.0-bin dbus-x11 libxkbcommon-x11-0
       - name: Build, test and compare the apps
         env:
           DOWNSTREAM_WORK: ${{ runner.temp }}/downstream
