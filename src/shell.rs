@@ -211,6 +211,16 @@ pub trait App {
     fn pasted_data(&mut self, _selection: Atom, _target: Atom, _data: Option<Vec<u8>>) -> Redraw {
         Redraw::None
     }
+    /// A file descriptor of the app's own for the loop to wait on as well
+    /// (an inotify watch of the app's files), asked before every wait;
+    /// [`App::fd_ready`] is called when it is readable.
+    fn wake_fd(&self) -> Option<i32> {
+        None
+    }
+    /// The descriptor of [`App::wake_fd`] is readable: read it.
+    fn fd_ready(&mut self) -> Redraw {
+        Redraw::None
+    }
 }
 
 /// A window position (when it should move) and size.
@@ -760,14 +770,22 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
                 events: libc::POLLIN,
                 revents: 0,
             },
+            libc::pollfd {
+                // A negative descriptor is left out by poll().
+                fd: app.wake_fd().unwrap_or(-1),
+                events: libc::POLLIN,
+                revents: 0,
+            },
         ];
-        let n = if ino >= 0 { 3 } else { 2 };
-        unsafe { libc::poll(fds.as_mut_ptr(), n, timeout) };
+        unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout) };
         if fds[1].revents & libc::POLLIN != 0 {
             drain(wake);
             redraw = redraw.max(app.poll());
         }
-        if n == 3 && fds[2].revents & libc::POLLIN != 0 {
+        if fds[3].revents & libc::POLLIN != 0 {
+            redraw = redraw.max(app.fd_ready());
+        }
+        if ino >= 0 && fds[2].revents & libc::POLLIN != 0 {
             drain(ino);
             watch(ino, &o.watch);
             reload = Some(Instant::now() + Duration::from_millis(150));

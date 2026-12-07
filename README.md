@@ -111,6 +111,14 @@ both in a private Xvfb must match:
   profile that needs a missing screen, the identify overlay and the compact
   and too-small layouts, in three themes, against a still stand-in for
   `niructl display` (36 images).
+- NIRU Theme Selector: the grid, another theme's preview, the Signature
+  pictures, filtering, the hidden chip, an invalid theme, help, importing,
+  Browse, removing, focus and the compact layouts, in three themes, from a
+  stand-in for `niructl` with fixed test pictures (39 images).
+- NIRU Wallpaper: the grid, a chosen picture with its preview, focus, the
+  end of the grid, Signature pictures, help, My wallpapers, "Add pictures",
+  two screens and a small window, in three themes, from a stand-in for
+  `niructl` with fixed test pictures and screens (30 images).
 
 A binary may not grow by more than 10 %.
 
