@@ -1,17 +1,59 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
-- The CI downstream job also builds, tests and compares NIRUFM,
-  NIRUEDITVIEW, NIRUPRODRIVE, NIRUTODAY and NIRUFLOW, now that their
-  releases build on 0.4.0: eleven apps in all. `tools/downstream.sh`
-  checks all eleven by default.
-- `tools/downstream.sh` uses two Xvfb displays, `DOWNSTREAM_DISPLAY`
-  (default 90) and the next one, and waits for each to be free, instead of
-  a new number for every run.
-- A failed downstream run keeps only the golden images, their logs and the
-  diffs (not the app binaries), for one day.
-## Unreleased (x-layer)
+What NIRULOCK, NIRUSCREENSAVER, NIRUDISPLAY, NIRUDICTATE, NIRU Theme
+Selector and NIRU Wallpaper need to move onto NIRUKIT, and the X layer the
+file manager family (NIRUFM, NIRUPRODRIVE, NIRUEDITVIEW) carried on its
+own. All additive for the apps already on NIRUKIT: every new `App` method
+has a default, nothing that 0.4.0 had changes its signature or its pixels,
+and the golden images of all eleven apps from 0.4.0 match. Two cargo
+features: `toml` (default) and `retro`.
+
+### One text API
+
+The text helpers several apps asked for at once are one set
+(`src/text.rs` has the table):
+
+- `Text::draw` (whole-pixel pen and glyphs, top of the line, rounded
+  width) and `Text::draw_with` (the same into a callback), as in 0.4.0.
+- `Text::draw_at(canvas, x, baseline, ...)`: the pen starts at a
+  fractional `x`, glyphs on whole pixels, returns the unrounded advance.
+  `Text::draw` is now this with whole numbers (the same arithmetic, the
+  same pixels).
+- `Text::draw_subpixel(canvas, x, baseline, ...)`: the same arguments as
+  `draw_at`, each glyph to a sixteenth of a pixel.
+- `Text::draw_precise` and `Text::width_precise`: kerning, each glyph
+  outlined at its exact fractional position (nothing cached), main font
+  only, for the few words of an overlay.
+- `Text::metrics(px)` returns `Metrics { ascent, descent, line_gap }`,
+  unrounded (`Size` keeps them in whole pixels).
+
+### Event loop and tools
+
+- The poll timeout is rounded up to whole milliseconds: rounded down, the
+  loop spun for the last fraction of a millisecond before every deadline
+  (a tick, the theme reload).
+- `tools/downstream.sh` fails with a clear message when cargo does not use
+  the NIRUKIT under test (it moves the app's lock to it with `cargo update
+  -p nirukit`, whatever tag the app pins, and puts the app's `Cargo.lock`
+  back afterwards); a busy `DOWNSTREAM_DISPLAY` fails instead of another
+  display being picked; the recipes with a fixed sandbox path get a
+  `GOLDEN_ROOT` of their own per app and run; every recipe starts Xvfb with
+  `-noreset`.
+- The CI downstream job checks all eleven apps (NIRUFM, NIRUEDITVIEW,
+  NIRUPRODRIVE, NIRUTODAY and NIRUFLOW joined after 0.4.0) and lists the six
+  apps that move to NIRUKIT with this release; until an app's main depends
+  on NIRUKIT it is reported as SKIP (`DOWNSTREAM_UNMIGRATED`), from then on
+  it is checked like the others. It uses two Xvfb displays,
+  `DOWNSTREAM_DISPLAY` (default 90) and the next one. A failed run keeps
+  only images, diffs and logs, for one day. CI also runs clippy and the
+  tests without the `toml` feature and with `retro`, and the MSRV job
+  builds all three configurations.
+- `golden/nirusec.sh` gives NIRUSEC test-only host probes and a stopped
+  clock, so two runs are identical.
+
+### For NIRUFM, NIRUPRODRIVE and NIRUEDITVIEW (the X layer)
 
 The X layer the file manager family carried on its own (NIRUFM,
 NIRUPRODRIVE, NIRUEDITVIEW), lifted into NIRUKIT as general APIs. All
@@ -59,7 +101,8 @@ nothing, and the new atoms are asked for only when first used.
   `NIRUKIT_XVFB`): a drag and drop between two windows of one program, a
   refused and a cancelled drag, selections with INCR, xclip both ways, a
   fake system tray, and the shell painting a pop-up and a second window.
-## Unreleased (retro)
+
+### For NIRULOCK and NIRUSCREENSAVER
 
 The roughly 7 900 lines of SID, CAVA, quote and text code that NIRULOCK and
 NIRUSCREENSAVER carried as verbatim copies (kept in step by the saver's
@@ -101,19 +144,18 @@ feature compiles none of it.
   which they place at random), c64 and photos).
   Both fix the clock face at 12:00 through `TZ` (no sound server, reduced
   motion, one fixed quote).
-## Unreleased (display)
+
+### For NIRUDISPLAY
 
 What NIRUDISPLAY needs, all additive: nothing changes for the apps already
 on NIRUKIT.
 
-- `Text::draw_subpixel`: text laid out like `Text::draw`, but each glyph
-  at its exact pen position (to a sixteenth of a pixel, masks cached per
+- `Text::draw_subpixel`: text laid out like `Text::draw_at`, but each
+  glyph at its pen position to a sixteenth of a pixel (masks cached per
   character, size and sixteenth) instead of a whole pixel: the look of an
   app that rasterised whole strings with `ab_glyph`.
 - `Text::has(c)`: whether the font or its symbol fallback can draw `c`
-  (a check mark falls back to plain text on a font without one), and
-  `Text::descent(size)`, the font's descent, for a text box as tall as
-  the old one.
+  (a check mark falls back to plain text on a font without one).
 - `Pointer::Move`: the four-way arrow (fleur) over something that can be
   dragged around; the cursor is made with the others at the start.
 - The `toml` feature (default, so nothing changes for the other apps): an
@@ -126,16 +168,17 @@ on NIRUKIT.
   `tools/golden.sh`): 36 images (12 views in three themes) against a still
   stand-in for `niructl display` with three screens, one rotated, an
   internal panel, a missing one and three profiles.
-## Unreleased (tw)
+
+### For NIRU Theme Selector and NIRU Wallpaper
 
 What NIRU Theme Selector and NIRU Wallpaper need, all additive: nothing
 changes for the apps already on NIRUKIT, and both new `App` methods have
 defaults.
 
-- Uses `Text::draw_subpixel` and `Text::descent` as added for NIRUDISPLAY
-  (branch `display`, the same code in `src/text.rs`): labels with their
-  glyphs at fractional pen positions, on a box of the font's ascent and
-  descent, as both apps drew them with `ab_glyph` themselves.
+- Uses `Text::draw_subpixel` and `Text::metrics` (see "One text API"):
+  labels with their glyphs at fractional pen positions, on a box of the
+  font's ascent and descent, as both apps drew them with `ab_glyph`
+  themselves.
 - `App::wake_fd` and `App::fd_ready`: a descriptor of the app's own for the
   loop to wait on as well (NIRU Theme Selector's inotify watch of the files
   `niructl` changes, with its own debounce and folder rules).
@@ -149,7 +192,8 @@ defaults.
   Signature pictures, help, My wallpapers, "Add pictures", two screens and
   a small window, in three themes, from a stand-in for `niructl` with fixed
   test pictures and `NIRU_RANDR_EMU` screens).
-## Unreleased (dictate)
+
+### For NIRUDICTATE
 
 What NIRUDICTATE needs, all additive: nothing changes for the apps already
 on NIRUKIT (no `App` method, no existing signature or behaviour changes).
@@ -168,13 +212,8 @@ on NIRUKIT (no `App` method, no existing signature or behaviour changes).
   line at fractional window coordinates, for layouts in logical points
   scaled by a HiDPI factor. Clipped to the tile like every other operation
   (a test checks that tile by tile equals whole).
-- `Text::draw_at`: `Text::draw` with the pen starting at a fractional x and
-  the baseline given; returns the unrounded advance. `Text::draw` is now
-  this with whole numbers (the same arithmetic, the same pixels).
-- `Text::metrics`: ascent, descent and line gap at a size, unrounded.
-- `Text::draw_precise` and `Text::width_precise`: text with kerning, each
-  glyph outlined at its exact fractional position (nothing cached), in the
-  main font only, for the few words of an overlay.
+- `Text::draw_at`, `Text::metrics`, `Text::draw_precise` and
+  `Text::width_precise` (see "One text API").
 - x11rb's `randr` and `shape` features (for `overlay`).
 - Golden images of NIRUDICTATE (`golden/nirudictate.sh`, also a recipe in
   `tools/golden.sh`): the overlay in ten states through the app's test hook

@@ -7,7 +7,7 @@ each app.
 | Module | What it does |
 | --- | --- |
 | `canvas` | A tile of the window picture (0x00RRGGBB): clipped fills, lines, blends. |
-| `text` | The suite's monospace font, memory-mapped, cached glyph masks; the `fc-match` answer is cached between starts. |
+| `text` | The suite's monospace font, memory-mapped, cached glyph masks; the `fc-match` answer is cached between starts. Text at whole pixels (`draw`), from a fractional pen (`draw_at`), with glyphs to a sixteenth of a pixel (`draw_subpixel`) or exact with kerning (`draw_precise`); unrounded `metrics`. |
 | `pixfont` | The 8x8 retro pixel font. |
 | `theme` | The live NIRUX theme, read the way NIRUWM reads it. Without the default `toml` feature a small parser of the subset the theme files use reads them (about 200 KB less binary). |
 | `overlay` | An overlay that clicks pass through: a 32-bit picture at the bottom centre of the screen, translucent with a compositor, shaped without. |
@@ -22,7 +22,7 @@ each app.
 
 ```toml
 [dependencies]
-nirukit = { git = "https://github.com/nirucon/nirukit", tag = "v0.3.0" }
+nirukit = { git = "https://github.com/nirucon/nirukit", tag = "v0.5.0" }
 ```
 
 ```rust
@@ -70,17 +70,20 @@ painting a pop-up and a second window.
 
 ## Apps on NIRUKIT
 
-NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME and NIRUTODAY. The other GUI apps follow in the order
-NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME and NIRUFLOW. The other GUI apps follow in the order
-NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME and NIRUEDITVIEW. The other GUI apps follow in the order
+NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME, NIRUFM,
+NIRUEDITVIEW, NIRUPRODRIVE, NIRUTODAY and NIRUFLOW build on NIRUKIT; with
+0.5.0 NIRULOCK, NIRUSCREENSAVER, NIRUDISPLAY, NIRUDICTATE, NIRU Theme
+Selector and NIRU Wallpaper join them, and NIRUFM, NIRUPRODRIVE and
+NIRUEDITVIEW move onto its X layer. The other GUI apps follow in the order
 of the NIRUX roadmap (phase 2).
 
 ## Golden images
 
 Every change is checked against the apps that use it (`tools/downstream.sh`,
 also in CI). Each app is built with the NIRUKIT its `Cargo.lock` pins and
-with the change, both builds pass the app's own tests, and screenshots of
-both in a private Xvfb must match:
+with the change (the run fails when cargo does not use the change), both
+builds pass the app's own tests, and screenshots of both in a private Xvfb
+must match:
 
 - NIRUSETTINGS: 11 views, pixel for pixel.
 - NIRUSTORE: 11 views in three themes; only the live clock may differ.
@@ -120,7 +123,10 @@ both in a private Xvfb must match:
   end of the grid, Signature pictures, help, My wallpapers, "Add pictures",
   two screens and a small window, in three themes, from a stand-in for
   `niructl` with fixed test pictures and screens (30 images).
-
+- NIRULOCK: the lock layouts that use the retro parts and a typed password,
+  in three palettes, with the clock face stopped at 12:00 (30 images).
+- NIRUSCREENSAVER: the clock layouts with quotes and a fixture CAVA, dark
+  and dark-sid, c64 and photos, in three palettes (27 images).
 - NIRUDICTATE: the overlay in ten states (test hook, shaped and over
   picom) and every tab of the control panel, the service idle, an open
   drop-down list and the narrow layout, in three themes (96 images).
