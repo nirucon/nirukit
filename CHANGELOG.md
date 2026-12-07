@@ -2,9 +2,9 @@
 
 ## 0.5.0
 
-What NIRUBAR, NIRUNOTIFY, NIRULOCK, NIRUSCREENSAVER, NIRUDISPLAY,
-NIRUDICTATE, NIRU Theme Selector and NIRU Wallpaper need to move onto
-NIRUKIT, and the X layer the
+What NIRUBAR, NIRUNOTIFY, NIRULAUNCHER, NIRULOGIN, NIRULOCK,
+NIRUSCREENSAVER, NIRUDISPLAY, NIRUDICTATE, NIRU Theme Selector and NIRU
+Wallpaper need to move onto NIRUKIT, and the X layer the
 file manager family (NIRUFM, NIRUPRODRIVE, NIRUEDITVIEW) carried on its
 own. All additive for the apps already on NIRUKIT: every new `App` method
 has a default, nothing that 0.4.0 had changes its signature or its pixels,
@@ -22,8 +22,11 @@ The text helpers several apps asked for at once are one set
   fractional `x`, glyphs on whole pixels, returns the unrounded advance.
   `Text::draw` is now this with whole numbers (the same arithmetic, the
   same pixels).
-- `Text::draw_subpixel(canvas, x, baseline, ...)`: the same arguments as
-  `draw_at`, each glyph to a sixteenth of a pixel.
+- `Text::draw_subpixel(canvas, x, baseline, ...)` and
+  `Text::draw_subpixel_with(x, baseline, ..., put)` (into a callback): the
+  pen and each glyph to a sixteenth of a pixel both ways (masks cached
+  per character, size and sixteenth across and down); one layout for
+  both.
 - `Text::draw_precise` and `Text::width_precise`: kerning, each glyph
   outlined at its exact fractional position (nothing cached), main font
   only, for the few words of an overlay.
@@ -32,10 +35,12 @@ The text helpers several apps asked for at once are one set
 - For apps that blend text themselves: `Text::glyph(c, size)` hands out
   the cached mask `draw` puts down (`Glyph`), `Text::ink_width` the
   unrounded width of a glyph's ink, `Text::has` whether a character can be
-  drawn at all.
+  drawn at all, `Text::covers` whether the font itself (not the fallback)
+  has it.
 - The fallback font: the suite's symbol fonts by default,
   `Text::with_symbols(pattern, files)` for another,
-  `Text::without_symbols()` for none.
+  `Text::without_symbols()` for none (`fc-match` is then never run for a
+  missing character).
 
 ### Event loop and tools
 
@@ -50,7 +55,7 @@ The text helpers several apps asked for at once are one set
   `GOLDEN_ROOT` of their own per app and run; every recipe starts Xvfb with
   `-noreset`.
 - The CI downstream job checks all eleven apps (NIRUFM, NIRUEDITVIEW,
-  NIRUPRODRIVE, NIRUTODAY and NIRUFLOW joined after 0.4.0) and lists the eight
+  NIRUPRODRIVE, NIRUTODAY and NIRUFLOW joined after 0.4.0) and lists the ten
   apps that move to NIRUKIT with this release; until an app's main depends
   on NIRUKIT it is reported as SKIP (`DOWNSTREAM_UNMIGRATED`), from then on
   it is checked like the others. It uses two Xvfb displays,
@@ -142,6 +147,20 @@ they keep blending text into X pixmaps themselves.
   theme change, in three themes); both recipes are in `tools/golden.sh`.
   Both set `DBUS_SESSION_BUS_ADDRESS=disabled:` (or run their own
   `dbus-run-session`), so no session bus is autolaunched.
+
+### For NIRULAUNCHER and NIRULOGIN
+
+- `Text::glyph`, `Text::covers`, `Text::draw_subpixel_with`,
+  `Text::metrics` and `Text::without_symbols` (see "One text API").
+- Golden images of NIRULOGIN (`golden/nirulogin.sh`, also a recipe in
+  `tools/golden.sh`): every look in three themes against the fake greetd
+  of the NIRULOGIN checkout: the start screen, a wrong password, the
+  power-off question and Caps Lock (60 images). Each start gets a time
+  zone where it is 12:00, so two runs show the same clock.
+- Golden images of NIRULAUNCHER (`golden/nirulauncher.sh`, also a recipe
+  in `tools/golden.sh`): 45 images (13 launcher views and NIRUPANEL with
+  and without a search, in three themes) with still stand-ins for its
+  providers; `GOLDEN_FONT` sets its `font_path`.
 
 ### For NIRULOCK and NIRUSCREENSAVER
 

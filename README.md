@@ -7,7 +7,7 @@ each app.
 | Module | What it does |
 | --- | --- |
 | `canvas` | A tile of the window picture (0x00RRGGBB): clipped fills, lines, blends. |
-| `text` | The suite's monospace font, memory-mapped (each file once per process), cached glyph masks (also handed out with `Text::glyph` to apps that blend text themselves); the `fc-match` answer is cached between starts until fontconfig's own caches change. Text at whole pixels (`draw`), from a fractional pen (`draw_at`), with glyphs to a sixteenth of a pixel (`draw_subpixel`) or exact with kerning (`draw_precise`); unrounded `metrics`. |
+| `text` | The suite's monospace font, memory-mapped (each file once per process), cached glyph masks (also handed out with `Text::glyph` to apps that blend text themselves); the `fc-match` answer is cached between starts until fontconfig's own caches change. Text at whole pixels (`draw`), from a fractional pen (`draw_at`), with pen and glyphs to a sixteenth of a pixel (`draw_subpixel`, `draw_subpixel_with`) or exact with kerning (`draw_precise`); unrounded `metrics`. |
 | `pixfont` | The 8x8 retro pixel font. |
 | `theme` | The live NIRUX theme, read the way NIRUWM reads it. Without the default `toml` feature a small parser of the subset the theme files use reads them (about 200 KB less binary). |
 | `overlay` | An overlay that clicks pass through: a 32-bit picture at the bottom centre of the screen, translucent with a compositor, shaped without. |
@@ -72,8 +72,9 @@ painting a pop-up and a second window.
 
 NIRUSETTINGS, NIRUSTORE, NIRUSYS, NIRUSID, NIRUSEC, NIRUGAME, NIRUFM,
 NIRUEDITVIEW, NIRUPRODRIVE, NIRUTODAY and NIRUFLOW build on NIRUKIT; with
-0.5.0 NIRUBAR, NIRUNOTIFY, NIRULOCK, NIRUSCREENSAVER, NIRUDISPLAY,
-NIRUDICTATE, NIRU Theme Selector and NIRU Wallpaper join them, and NIRUFM, NIRUPRODRIVE and
+0.5.0 NIRUBAR, NIRUNOTIFY, NIRULAUNCHER, NIRULOGIN, NIRULOCK,
+NIRUSCREENSAVER, NIRUDISPLAY, NIRUDICTATE, NIRU Theme Selector and NIRU
+Wallpaper join them, and NIRUFM, NIRUPRODRIVE and
 NIRUEDITVIEW move onto its X layer. The other GUI apps follow in the order
 of the NIRUX roadmap (phase 2).
 
@@ -135,6 +136,16 @@ must match:
 - NIRUDICTATE: the overlay in ten states (test hook, shaped and over
   picom) and every tab of the control panel, the service idle, an open
   drop-down list and the narrow layout, in three themes (96 images).
+- NIRULAUNCHER: the Apps view with and without a query, Actions with and
+  without a query, Keys, Themes, Emoji, Colors, Settings, Manual, Power,
+  Bar and Screensaver, and NIRUPANEL with and without a search, in three
+  themes, with still stand-ins for its providers (45 images); only
+  NIRUPANEL's live clock and SYSTEM card may differ.
+- NIRULOGIN: every look (ascii, classic, chrome, deck, studio) in three
+  themes against the fake greetd of its checkout: the start screen, a wrong
+  password, the power-off question and Caps Lock (60 images). Each start
+  gets a time zone where it is 12:00, so the clock matches; only the
+  blinking cursor's cell may differ.
 
 A binary may not grow by more than 10 %.
 

@@ -39,7 +39,7 @@ jobs:
         run: cargo build && cargo build --features retro && cargo build --no-default-features
 
   # The apps that use NIRUKIT, built with their pinned NIRUKIT and with this
-  # change; their tests and golden images must agree. The eight apps listed
+  # change; their tests and golden images must agree. The ten apps listed
   # in DOWNSTREAM_UNMIGRATED move to NIRUKIT with 0.5.0: until their main
   # depends on NIRUKIT the run reports them as SKIP (their migration
   # branches were checked against this NIRUKIT before the release); from
@@ -126,6 +126,14 @@ jobs:
         with:
           repository: nirucon/nirunotify
           path: apps/nirunotify
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirulauncher
+          path: apps/nirulauncher
+      - uses: actions/checkout@v4
+        with:
+          repository: nirucon/nirulogin
+          path: apps/nirulogin
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -149,6 +157,8 @@ jobs:
             apps/niruwallpaper
             apps/nirubar
             apps/nirunotify
+            apps/nirulauncher
+            apps/nirulogin
       - name: Test dependencies
         run: |
           sudo apt-get update
@@ -159,7 +169,7 @@ jobs:
       - name: Build, test and compare the apps
         env:
           DOWNSTREAM_WORK: ${{ runner.temp }}/downstream
-          DOWNSTREAM_UNMIGRATED: nirulock niruscreensaver nirudisplay nirudictate niruthemeselector niruwallpaper nirubar nirunotify
+          DOWNSTREAM_UNMIGRATED: nirulock niruscreensaver nirudisplay nirudictate niruthemeselector niruwallpaper nirubar nirunotify nirulauncher nirulogin
         run: sh nirukit/tools/downstream.sh apps
       - name: Keep the golden images of a failed run
         if: failure()

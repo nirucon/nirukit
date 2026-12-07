@@ -10,10 +10,11 @@
 //! | [`Text::draw`] | whole pixel, top of the line | whole pixels | no | width, rounded up |
 //! | [`Text::draw_with`] | as `draw`, into a callback | whole pixels | no | width, rounded up |
 //! | [`Text::draw_at`] | fractional, baseline | whole pixels | no | advance, unrounded |
-//! | [`Text::draw_subpixel`] | fractional, baseline | sixteenths of a pixel | no | advance, unrounded |
+//! | [`Text::draw_subpixel`] | fractional, fractional baseline | sixteenths of a pixel both ways | no | advance, unrounded |
+//! | [`Text::draw_subpixel_with`] | as `draw_subpixel`, into a callback | sixteenths of a pixel both ways | no | advance, unrounded |
 //! | [`Text::draw_precise`] | fractional, fractional baseline, into a callback | exact, nothing cached | yes | advance, unrounded |
 //!
-//! The first four take a [`Size`] (whole-pixel metrics, cached masks) and
+//! The first five take a [`Size`] (whole-pixel metrics, cached masks) and
 //! use the symbol fallback font; [`Text::width`] and [`Text::advance`]
 //! measure them. [`Text::draw_precise`] and [`Text::width_precise`] take
 //! the size in pixels and use the main font only, for the few words of an
@@ -23,7 +24,8 @@
 //! [`Text::glyph`] and measures ink with [`Text::ink_width`]. Characters the
 //! font lacks come from the suite's symbol fonts, another fallback font
 //! ([`Text::with_symbols`]) or none ([`Text::without_symbols`]);
-//! [`Text::has`] tells whether a character can be drawn.
+//! [`Text::has`] tells whether a character can be drawn, [`Text::covers`]
+//! whether the font itself has it.
 use crate::canvas::Canvas;
 use ab_glyph::{point, Font, FontArc, FontRef, PxScale, ScaleFont};
 use std::collections::HashMap;
@@ -157,8 +159,9 @@ impl Text {
     }
 
     /// No fallback font: a character the font lacks is drawn as the font's
-    /// own missing-glyph box and [`Text::has`] is false for it, as in an app
-    /// that only ever loaded one font (NIRUNOTIFY).
+    /// own missing-glyph box, [`Text::has`] is false for it and `fc-match`
+    /// is never run for one: an app that only ever loaded one font
+    /// (NIRUNOTIFY), or must not start other programs (NIRULOGIN).
     pub fn without_symbols(mut self) -> Self {
         self.symbols = None;
         self.fallback = Some(None);
@@ -221,6 +224,14 @@ impl Text {
     /// text on a font without it.
     pub fn has(&mut self, c: char) -> bool {
         self.font_for(c).glyph_id(c).0 != 0
+    }
+
+    /// True when the font itself, not its symbol fallback, has a glyph for
+    /// `c` (see [`Text::has`]): an app whose text grid is the monospace
+    /// font's picks a plain character over a symbol from the wider
+    /// fallback (NIRULAUNCHER's recent-row mark).
+    pub fn covers(&self, c: char) -> bool {
+        self.font.glyph_id(c).0 != 0
     }
 
     /// The vertical metrics of the main font at `px` pixels, unrounded
@@ -550,47 +561,91 @@ impl Text {
         (pen - x as f32).ceil() as i32
     }
 
-    /// Like [`Text::draw_at`] (pen at `x`, baseline at `base`), but each
-    /// glyph sits at its pen position to a sixteenth of a pixel instead of
-    /// a whole pixel: the look of a program that rasterised whole strings
-    /// with `ab_glyph` (NIRUDISPLAY). The masks are cached per character,
-    /// size and sixteenth. Returns the advance, unrounded (its
-    /// [`f32::ceil`] is [`Text::width`]).
+    /// Like [`Text::draw_at`], but the pen at (`x`, `baseline`) and each
+    /// glyph on it are placed to a sixteenth of a pixel both ways instead
+    /// of whole pixels: the look of a program that rasterised whole
+    /// strings with `ab_glyph` (NIRUDISPLAY). The masks are cached per
+    /// character, size and sixteenth across and down. Returns the advance,
+    /// unrounded (its [`f32::ceil`] is [`Text::width`]).
     pub fn draw_subpixel(
         &mut self,
         cv: &mut Canvas,
         x: f32,
-        base: i32,
+        baseline: f32,
         s: &str,
         size: Size,
         color: u32,
     ) -> f32 {
-        // The pen counts from the whole pixel at or left of `x`, so a
-        // whole `x` puts the first glyph exactly where `draw` would.
+        self.subpixel(x, baseline, s, size, |gx, gy, m| {
+            cv.mask(gx, gy, m.w, m.h, &m.coverage, color)
+        })
+    }
+
+    /// [`Text::draw_subpixel`] into a callback: every covered pixel goes to
+    /// `put(x, y, coverage)` like [`Text::draw_with`], for a program that
+    /// puts text on a picture of its own (NIRULOGIN). Returns the advance,
+    /// unrounded.
+    pub fn draw_subpixel_with(
+        &mut self,
+        x: f32,
+        baseline: f32,
+        s: &str,
+        size: Size,
+        mut put: impl FnMut(i32, i32, u8),
+    ) -> f32 {
+        self.subpixel(x, baseline, s, size, |gx, gy, m| {
+            for my in 0..m.h {
+                for mx in 0..m.w {
+                    let cov = m.coverage[(my * m.w + mx) as usize];
+                    if cov != 0 {
+                        put(gx + mx, gy + my, cov);
+                    }
+                }
+            }
+        })
+    }
+
+    /// The layout of both subpixel functions: each glyph's mask and where
+    /// its top left corner goes. The pen counts from the whole pixel at or
+    /// left of `x`, so a string looks the same wherever it starts, and a
+    /// whole `x` and `baseline` put the first glyph where `draw` would.
+    fn subpixel(
+        &mut self,
+        x: f32,
+        baseline: f32,
+        s: &str,
+        size: Size,
+        mut each: impl FnMut(i32, i32, &Mask),
+    ) -> f32 {
+        let sixteenths = |v: f32| {
+            let whole = v.floor();
+            let step = ((v - whole) * 16.0).round() as i32;
+            if step >= 16 {
+                (whole as i32 + 1, 0)
+            } else {
+                (whole as i32, step)
+            }
+        };
+        let (base, down) = sixteenths(baseline);
         let x0 = x.floor();
         let start = x - x0;
         let x0 = x0 as i32;
         let mut pen = start;
         for c in s.chars() {
-            let whole = pen.floor();
-            let mut step = ((pen - whole) * 16.0).round() as i32;
-            let mut at = whole as i32;
-            if step >= 16 {
-                at += 1;
-                step = 0;
-            }
-            let key = (c, size.px.to_bits(), step as u8);
+            let (at, step) = sixteenths(pen);
+            // Steps across in the low four bits, down in the high four.
+            let key = (c, size.px.to_bits(), (step | down << 4) as u8);
             if !self.sub.contains_key(&key) {
                 if self.sub.len() >= SUB_CACHE {
                     // A bound on memory: odd sizes (an overlay fitted to
                     // a screen) must not grow it without end.
                     self.sub.clear();
                 }
-                let m = self.rasterise_at(c, size.px, step as f32 / 16.0);
+                let m = self.rasterise_at(c, size.px, step as f32 / 16.0, down as f32 / 16.0);
                 self.sub.insert(key, m);
             }
             if let Some(Some(m)) = self.sub.get(&key) {
-                cv.mask(x0 + at + m.x, base + m.y, m.w, m.h, &m.coverage, color);
+                each(x0 + at + m.x, base + m.y, m);
             }
             pen += self.advance(c, size);
         }
@@ -598,17 +653,17 @@ impl Text {
     }
 
     fn rasterise(&mut self, c: char, px: f32) -> Option<Mask> {
-        self.rasterise_at(c, px, 0.0)
+        self.rasterise_at(c, px, 0.0, 0.0)
     }
 
-    fn rasterise_at(&mut self, c: char, px: f32, dx: f32) -> Option<Mask> {
+    fn rasterise_at(&mut self, c: char, px: f32, dx: f32, dy: f32) -> Option<Mask> {
         if c == ' ' {
             return None;
         }
         let f = self.font_for(c);
         let glyph = f
             .glyph_id(c)
-            .with_scale_and_position(PxScale::from(px), point(dx, 0.0));
+            .with_scale_and_position(PxScale::from(px), point(dx, dy));
         let outline = f.outline_glyph(glyph)?;
         let b = outline.px_bounds();
         let (w, h) = (b.width().ceil() as i32, b.height().ceil() as i32);
@@ -784,7 +839,7 @@ mod tests {
         assert!(m.descent < 0.0 && m.ascent.ceil() as i32 == size.ascent);
         let (mut a, mut b) = (Canvas::new(80, 20), Canvas::new(80, 20));
         let wa = t.draw(&mut a, 2, 1, "H", size, 0xffffff);
-        let wb = t.draw_subpixel(&mut b, 2.0, 1 + size.ascent, "H", size, 0xffffff);
+        let wb = t.draw_subpixel(&mut b, 2.0, (1 + size.ascent) as f32, "H", size, 0xffffff);
         assert_eq!(wa, wb.ceil() as i32);
         // One glyph at the pen's start: the same pixels either way.
         assert_eq!(a.pixels(), b.pixels());
@@ -792,14 +847,14 @@ mod tests {
         // pictures differ, but both have ink and the same width.
         let (mut a, mut b) = (Canvas::new(80, 20), Canvas::new(80, 20));
         let wa = t.draw(&mut a, 2, 1, "HH", size, 0xffffff);
-        let wb = t.draw_subpixel(&mut b, 2.0, 1 + size.ascent, "HH", size, 0xffffff);
+        let wb = t.draw_subpixel(&mut b, 2.0, (1 + size.ascent) as f32, "HH", size, 0xffffff);
         assert_eq!(wa, wb.ceil() as i32);
         assert!(b.pixels().iter().any(|p| *p != 0));
         assert_ne!(a.pixels(), b.pixels());
         // A fractional start: the same advance, a picture shifted by less
         // than a pixel (not the whole-pixel one, not empty).
         let mut c = Canvas::new(80, 20);
-        let wc = t.draw_subpixel(&mut c, 2.5, 1 + size.ascent, "HH", size, 0xffffff);
+        let wc = t.draw_subpixel(&mut c, 2.5, (1 + size.ascent) as f32, "HH", size, 0xffffff);
         assert_eq!(wb, wc);
         assert_ne!(b.pixels(), c.pixels());
         assert!(c.pixels().iter().any(|p| *p != 0));
@@ -899,5 +954,100 @@ mod tests {
         std::fs::write(fc.join("new-cache"), "x").unwrap();
         assert!(!fresh_against(&cache, &[&fc]));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn subpixel_text_both_ways_is_the_exact_outline_at_sixteenths() {
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        let mut t = Text::new(Some(DEJAVU)).unwrap().without_symbols();
+        let size = t.size(17.0);
+        let m = t.metrics(size.px);
+        assert!(m.ascent > 0.0 && m.descent < 0.0 && m.line_gap >= 0.0);
+        let collect = |t: &mut Text, x: f32, b: f32, s: &str| {
+            let mut v = Vec::new();
+            let w = t.draw_subpixel_with(x, b, s, size, |x, y, c| v.push((x, y, c)));
+            v.sort();
+            (v, w)
+        };
+        // Whole pixels: what draw_with puts down for one glyph (draw_with
+        // rounds the pen of the next one to a whole pixel).
+        let (got, _) = collect(&mut t, 3.0, 20.0, "g");
+        let mut want = Vec::new();
+        t.draw_with(3, 20 - size.ascent, "g", size, |x, y, c| {
+            want.push((x, y, c))
+        });
+        want.sort();
+        assert_eq!(got, want);
+        let (_, w) = collect(&mut t, 3.5, 20.0, "Hg");
+        assert!((w - (t.advance('H', size) + t.advance('g', size))).abs() < 1e-4);
+        // A pen at sixteenths each way: each glyph is the outline put
+        // exactly there.
+        let (got, _) = collect(&mut t, 3.25, 20.5625, "a");
+        let font = load_font(Some(DEJAVU), MONO).unwrap();
+        let glyph = font
+            .glyph_id('a')
+            .with_scale_and_position(PxScale::from(17.0), point(3.25, 20.5625));
+        let outline = font.outline_glyph(glyph).unwrap();
+        let b = outline.px_bounds();
+        let mut want = Vec::new();
+        outline.draw(|x, y, c| {
+            let c = (c * 255.0).round().clamp(0.0, 255.0) as u8;
+            if c != 0 {
+                want.push((b.min.x as i32 + x as i32, b.min.y as i32 + y as i32, c));
+            }
+        });
+        want.sort();
+        assert_eq!(got, want);
+        // Without a fallback a missing character is the font's own box.
+        assert!(!t.has('\u{1f600}'));
+    }
+
+    #[test]
+    fn subpixel_into_a_canvas_and_a_callback_agree() {
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        let mut t = Text::new(Some(DEJAVU)).unwrap();
+        let size = t.size(13.0);
+        for (x, b) in [(2.0, 14.0), (2.25, 14.0), (3.5, 14.4375)] {
+            let mut a = Canvas::new(80, 24);
+            let wa = t.draw_subpixel(&mut a, x, b, "Hg", size, 0xffffff);
+            let mut c = Canvas::new(80, 24);
+            let wc = t.draw_subpixel_with(x, b, "Hg", size, |px, py, cov| {
+                c.mask(px, py, 1, 1, &[cov], 0xffffff)
+            });
+            assert_eq!(wa, wc);
+            assert_eq!(a.pixels(), c.pixels());
+        }
+    }
+
+    #[test]
+    fn a_glyph_mask_is_what_draw_puts_down() {
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        let mut t = Text::new(Some(DEJAVU)).unwrap();
+        let size = t.size(15.0);
+        assert!(t.glyph(' ', size).is_none());
+        for c in ['H', 'g', '\u{00e5}'] {
+            let mut a = Canvas::new(40, 30);
+            t.draw(&mut a, 5, 3, &c.to_string(), size, 0xffffff);
+            let g = t.glyph(c, size).unwrap();
+            let mut b = Canvas::new(40, 30);
+            b.mask(
+                5 + g.x,
+                3 + size.ascent + g.y,
+                g.w,
+                g.h,
+                g.coverage,
+                0xffffff,
+            );
+            assert_eq!(a.pixels(), b.pixels(), "{c}");
+        }
+        // The font's own glyphs, not the symbol fallback's.
+        assert!(t.covers('M') && t.covers('\u{00e5}'));
+        assert!(!t.covers('\u{1f600}'));
     }
 }
