@@ -12,6 +12,42 @@
 - A failed downstream run keeps only the golden images, their logs and the
   diffs (not the app binaries), for one day.
 
+## Unreleased (core1)
+
+What NIRUBAR and NIRUNOTIFY need to take their fonts and glyphs from the
+text layer while they keep blending text into X pixmaps themselves; all
+additive, nothing changes for the apps already on NIRUKIT. The display
+branch's `Text::has`, `Text::descent`, `Text::draw_subpixel` and `toml`
+feature are cherry-picked here unchanged.
+
+- `Text::glyph(c, size) -> Option<Glyph>`: the cached coverage mask of a
+  character (`x`, `y`, `w`, `h`, `coverage`), the same mask `Text::draw`
+  puts down, for an app that blends glyphs over a known background and
+  uploads them itself.
+- `Text::ink_width(c, size)`: the unrounded width of a glyph's ink (NIRUBAR
+  gives an icon wider than 1.1 cells two cells).
+- `Text::with_symbols(pattern, files)`: another fallback font for the
+  characters the font lacks than the suite's symbol fonts (NIRUBAR: a Nerd
+  Fonts symbols package or Font Awesome), still loaded only on first need.
+- `Text::without_symbols()`: no fallback font at all; a missing character
+  is the font's own missing-glyph box (NIRUNOTIFY).
+- A font file is mapped once per process (keyed by device, inode, size and
+  change time): an app that builds a new `Text` at every reload no longer
+  adds a mapping each time.
+- The cached `fc-match` answer is used only while it is newer than
+  fontconfig's cache folders (`$XDG_CACHE_HOME/fontconfig`,
+  `/var/cache/fontconfig`, `/usr/lib/fontconfig/cache`): a font installed
+  after the first start is found at the next start, as it was when the
+  core apps ran `fc-match` every time. Two or three `stat` calls.
+- Golden images of NIRUBAR (`golden/nirubar.sh`, 21 images: the bar with
+  fixture modules in text and icons, with the given font and the one
+  fontconfig picks, three panels and a live theme change, in three themes)
+  and of NIRUNOTIFY (`golden/nirunotify.sh`, 15 images: a stack of
+  notifications, missing glyphs, the volume and brightness OSD and a live
+  theme change, in three themes); both recipes are in `tools/golden.sh`.
+  Both set `DBUS_SESSION_BUS_ADDRESS=disabled:` (or run their own
+  `dbus-run-session`), so no session bus is autolaunched.
+
 ## Unreleased (display)
 
 What NIRUDISPLAY needs, all additive: nothing changes for the apps already

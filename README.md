@@ -7,7 +7,7 @@ each app.
 | Module | What it does |
 | --- | --- |
 | `canvas` | A tile of the window picture (0x00RRGGBB): clipped fills, lines, blends. |
-| `text` | The suite's monospace font, memory-mapped, cached glyph masks; the `fc-match` answer is cached between starts. |
+| `text` | The suite's monospace font, memory-mapped (each file once per process), cached glyph masks (also handed out with `Text::glyph` to apps that blend text themselves); the `fc-match` answer is cached between starts until fontconfig's own caches change. |
 | `pixfont` | The 8x8 retro pixel font. |
 | `theme` | The live NIRUX theme, read the way NIRUWM reads it. Without the default `toml` feature a small parser of the subset the theme files use reads them (about 200 KB less binary). |
 | `x` | The window, shared-memory upload, the keyboard map, the single-instance claim, the CLIPBOARD. |
