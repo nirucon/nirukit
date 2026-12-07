@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- The CI downstream job also builds, tests and compares NIRUFM,
+  NIRUEDITVIEW, NIRUPRODRIVE, NIRUTODAY and NIRUFLOW, now that their
+  releases build on 0.4.0: eleven apps in all. `tools/downstream.sh`
+  checks all eleven by default.
+- `tools/downstream.sh` uses two Xvfb displays, `DOWNSTREAM_DISPLAY`
+  (default 90) and the next one, and waits for each to be free, instead of
+  a new number for every run.
+- A failed downstream run keeps only the golden images, their logs and the
+  diffs (not the app binaries), for one day.
+
 ## 0.4.0
 
 What the file manager family needs (NIRUFM, NIRUEDITVIEW, NIRUPRODRIVE,

@@ -6,8 +6,6 @@
 #
 # APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame,
 # niruprodrive, nirutoday, nirufm, niruflow or nirueditview.
-# APP is nirusettings, nirustore, nirusys, nirusid, nirusec, nirugame or
-# niruflow.
 # The first two use the screenshot runs of their own tests/xvfb.sh
 # (fixtures, offline); the others have recipes in golden/ (a still fake
 # computer, the test tunes, the fixture helper, a fake game library, a
