@@ -6,12 +6,10 @@ What NIRU Theme Selector and NIRU Wallpaper need, all additive: nothing
 changes for the apps already on NIRUKIT, and both new `App` methods have
 defaults.
 
-- `Text::draw_exact`: text with every glyph at its exact pen position (to a
-  32nd of a pixel) instead of rounded to whole pixels, the look of an app
-  that laid its text out with `ab_glyph` itself. Its masks are cached by
-  character, size and fraction.
-- `Text::descent`: the font's descent in whole pixels, for an app that
-  paints a label's background box (ascent plus descent).
+- Uses `Text::draw_subpixel` and `Text::descent` as added for NIRUDISPLAY
+  (branch `display`, the same code in `src/text.rs`): labels with their
+  glyphs at fractional pen positions, on a box of the font's ascent and
+  descent, as both apps drew them with `ab_glyph` themselves.
 - `App::wake_fd` and `App::fd_ready`: a descriptor of the app's own for the
   loop to wait on as well (NIRU Theme Selector's inotify watch of the files
   `niructl` changes, with its own debounce and folder rules).
@@ -20,6 +18,11 @@ defaults.
   filter, the hidden chip, an invalid theme, help, the import form, Browse,
   the remove question, focus, the compact and the too-small layout, in
   three themes, from a stand-in for `niructl` with fixed test pictures).
+- Golden images of NIRU Wallpaper (`golden/niruwallpaper.sh`, 30 images:
+  the grid, a chosen picture with its preview, focus, the end of the grid,
+  Signature pictures, help, My wallpapers, "Add pictures", two screens and
+  a small window, in three themes, from a stand-in for `niructl` with fixed
+  test pictures and `NIRU_RANDR_EMU` screens).
 
 ## 0.4.0
 

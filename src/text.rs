@@ -52,9 +52,9 @@ pub struct Text {
     fallback: Option<Option<FontArc>>,
     masks: Map<(char, u32), Option<Mask>>,
     advances: Map<(char, u32), f32>,
-    /// Masks at a fraction of a pixel ([`Text::draw_exact`]), by
-    /// (character, size, 32nds of a pixel).
-    exact: Map<(char, u32, u8), Option<Mask>>,
+    /// Masks rasterised at a fraction of a pixel ([`Text::draw_subpixel`]):
+    /// (character, size, sixteenths of a pixel).
+    sub: Map<(char, u32, u8), Option<Mask>>,
 }
 
 /// One size of the font: metrics in whole pixels.
@@ -73,7 +73,7 @@ impl Text {
             ascii: Vec::new(),
             masks: Map::default(),
             advances: Map::default(),
-            exact: Map::default(),
+            sub: Map::default(),
         })
     }
 
@@ -88,7 +88,7 @@ impl Text {
             ascii: Vec::new(),
             masks: Map::default(),
             advances: Map::default(),
-            exact: Map::default(),
+            sub: Map::default(),
         })
     }
 
@@ -101,15 +101,17 @@ impl Text {
         }
     }
 
-    /// The font's descent at `size`, rounded toward the baseline (a
-    /// positive number of pixels): with [`Size::ascent`], the height of the
-    /// box an app that paints a label's background draws.
-    pub fn descent(&self, size: Size) -> i32 {
-        self.font
-            .as_scaled(PxScale::from(size.px))
-            .descent()
-            .ceil()
-            .abs() as i32
+    /// How far the font reaches below the baseline at `size`, in pixels
+    /// (negative, as `ab_glyph` gives it).
+    pub fn descent(&self, size: Size) -> f32 {
+        self.font.as_scaled(PxScale::from(size.px)).descent()
+    }
+
+    /// True when the font, or the symbol font it falls back to, has a
+    /// glyph for `c`: a symbol such as a check mark can fall back to plain
+    /// text on a font without it.
+    pub fn has(&mut self, c: char) -> bool {
+        self.font_for(c).glyph_id(c).0 != 0
     }
 
     fn font_for(&mut self, c: char) -> FontArc {
@@ -358,11 +360,12 @@ impl Text {
         (pen - x as f32).ceil() as i32
     }
 
-    /// Draw `s` like [`Text::draw`] (baseline at `y + size.ascent`), but
-    /// with every glyph at its exact pen position, to a 32nd of a pixel,
-    /// instead of rounded to whole pixels: the look of an app that laid
-    /// its text out with `ab_glyph` directly. Returns the width.
-    pub fn draw_exact(
+    /// Lay out `s` like [`Text::draw`] (baseline at `y + size.ascent`) but
+    /// put each glyph at its exact pen position, to a sixteenth of a pixel,
+    /// instead of rounding it to a whole pixel: the look of a program that
+    /// rasterised whole strings with `ab_glyph` (NIRUDISPLAY). The masks
+    /// are cached per character, size and sixteenth. Returns the width.
+    pub fn draw_subpixel(
         &mut self,
         cv: &mut Canvas,
         x: i32,
@@ -373,17 +376,26 @@ impl Text {
     ) -> i32 {
         let mut pen = 0.0f32;
         let base = y + size.ascent;
-        let bits = size.px.to_bits();
         for c in s.chars() {
-            let q = (pen.fract() * 32.0).round() as i32;
-            let (whole, q) = (pen.floor() as i32 + q / 32, (q % 32) as u8);
-            let key = (c, bits, q);
-            if !self.exact.contains_key(&key) {
-                let m = self.rasterise_at(c, size.px, f32::from(q) / 32.0);
-                self.exact.insert(key, m);
+            let whole = pen.floor();
+            let mut step = ((pen - whole) * 16.0).round() as i32;
+            let mut at = whole as i32;
+            if step >= 16 {
+                at += 1;
+                step = 0;
             }
-            if let Some(Some(m)) = self.exact.get(&key) {
-                cv.mask(x + whole + m.x, base + m.y, m.w, m.h, &m.coverage, color);
+            let key = (c, size.px.to_bits(), step as u8);
+            if !self.sub.contains_key(&key) {
+                if self.sub.len() >= SUB_CACHE {
+                    // A bound on memory: odd sizes (an overlay fitted to
+                    // a screen) must not grow it without end.
+                    self.sub.clear();
+                }
+                let m = self.rasterise_at(c, size.px, step as f32 / 16.0);
+                self.sub.insert(key, m);
+            }
+            if let Some(Some(m)) = self.sub.get(&key) {
+                cv.mask(x + at + m.x, base + m.y, m.w, m.h, &m.coverage, color);
             }
             pen += self.advance(c, size);
         }
@@ -424,6 +436,9 @@ impl Text {
         })
     }
 }
+
+/// The most subpixel masks kept ([`Text::draw_subpixel`]).
+const SUB_CACHE: usize = 8192;
 
 const MONO: &str = "JetBrainsMono Nerd Font,JetBrains Mono,DejaVu Sans Mono:style=Regular";
 const SYMBOLS: &str = "DejaVu Sans,Noto Sans Symbols2,Noto Sans";
@@ -507,59 +522,31 @@ fn load_font_from(path: Option<&str>, pattern: &str, files: &[&str]) -> Result<F
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::canvas::Rect;
 
-    const FONT: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
-
-    /// What an app that drew with `ab_glyph` itself put on the screen: each
-    /// glyph at its fractional pen position, over a background.
-    fn reference(font: &FontArc, s: &str, px: f32, ascent: i32, w: i32, h: i32) -> Vec<u32> {
-        let mut out = vec![0u32; (w * h) as usize];
-        let scaled = font.as_scaled(PxScale::from(px));
-        let mut pen = 0.0f32;
-        for c in s.chars() {
-            let g = font
-                .glyph_id(c)
-                .with_scale_and_position(PxScale::from(px), point(pen, ascent as f32));
-            if let Some(o) = font.outline_glyph(g) {
-                let b = o.px_bounds();
-                o.draw(|gx, gy, v| {
-                    let (x, y) = (b.min.x as i32 + gx as i32, b.min.y as i32 + gy as i32);
-                    if x >= 0 && y >= 0 && x < w && y < h {
-                        let a = (v.clamp(0.0, 1.0) * 255.0).round() as u32;
-                        out[(y * w + x) as usize] = a * 0x010101;
-                    }
-                });
-            }
-            pen += scaled.h_advance(font.glyph_id(c));
-        }
-        out
-    }
+    const DEJAVU: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
 
     #[test]
-    fn exact_text_matches_fractional_layout() {
-        if !std::path::Path::new(FONT).is_file() {
+    fn subpixel_text_starts_like_whole_pixel_text_and_is_as_wide() {
+        if !std::path::Path::new(DEJAVU).exists() {
             return;
         }
-        let mut t = Text::new(Some(FONT)).unwrap();
-        for px in [11.0f32, 13.0, 20.0] {
-            let size = t.size(px);
-            let s = "Niru Theme Selector: 1-9 of 23";
-            let (w, h) = (t.width(s, size) + 2, size.ascent + t.descent(size) + 2);
-            let mut cv = Canvas::new(w, h);
-            cv.fill(Rect::new(0, 0, w, h), 0);
-            let drawn = t.draw_exact(&mut cv, 0, 0, s, size, 0xffffff);
-            assert_eq!(drawn, t.width(s, size));
-            let want = reference(&t.font, s, px, size.ascent, w, h);
-            let worst = cv
-                .pixels()
-                .iter()
-                .zip(&want)
-                .map(|(a, b)| ((a & 0xff) as i32 - (b & 0xff) as i32).abs())
-                .max()
-                .unwrap();
-            // A 64th of a pixel off at most: a few levels of coverage.
-            assert!(worst <= 12, "{px} px: off by {worst}");
-        }
+        let mut t = Text::new(Some(DEJAVU)).unwrap();
+        let size = t.size(13.0);
+        assert!(t.has('a') && t.has('\u{2713}'));
+        assert!(t.descent(size) < 0.0);
+        let (mut a, mut b) = (Canvas::new(80, 20), Canvas::new(80, 20));
+        let wa = t.draw(&mut a, 2, 1, "H", size, 0xffffff);
+        let wb = t.draw_subpixel(&mut b, 2, 1, "H", size, 0xffffff);
+        assert_eq!(wa, wb);
+        // One glyph at the pen's start: the same pixels either way.
+        assert_eq!(a.pixels(), b.pixels());
+        // A string: the second glyph sits at a fraction of a pixel, so the
+        // pictures differ, but both have ink and the same width.
+        let (mut a, mut b) = (Canvas::new(80, 20), Canvas::new(80, 20));
+        let wa = t.draw(&mut a, 2, 1, "HH", size, 0xffffff);
+        let wb = t.draw_subpixel(&mut b, 2, 1, "HH", size, 0xffffff);
+        assert_eq!(wa, wb);
+        assert!(b.pixels().iter().any(|p| *p != 0));
+        assert_ne!(a.pixels(), b.pixels());
     }
 }

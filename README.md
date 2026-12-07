@@ -70,6 +70,10 @@ both in a private Xvfb must match:
   pictures, filtering, the hidden chip, an invalid theme, help, importing,
   Browse, removing, focus and the compact layouts, in three themes, from a
   stand-in for `niructl` with fixed test pictures (39 images).
+- NIRU Wallpaper: the grid, a chosen picture with its preview, focus, the
+  end of the grid, Signature pictures, help, My wallpapers, "Add pictures",
+  two screens and a small window, in three themes, from a stand-in for
+  `niructl` with fixed test pictures and screens (30 images).
 
 A binary may not grow by more than 10 %.
 
