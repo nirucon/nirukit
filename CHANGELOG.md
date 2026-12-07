@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (p5-kit): 0.6.0
+## 0.6.0 (2026-12-07)
 
 One key standard and one look across the suite (NIRUX roadmap phase 5).
 All additive: nothing that 0.5.0 had changes its signature, and at scale 1
