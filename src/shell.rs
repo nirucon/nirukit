@@ -286,6 +286,14 @@ fn watch(ino: i32, extra: &[std::path::PathBuf]) {
     }
 }
 
+/// A poll(2) timeout for `left`, rounded up to whole milliseconds: rounded
+/// down, the last fraction of a millisecond before a deadline would be a
+/// zero timeout, and the loop would spin until the deadline passed.
+fn poll_ms(left: Duration) -> i32 {
+    let ms = left.as_nanos().div_ceil(1_000_000);
+    ms.min(i32::MAX as u128) as i32
+}
+
 fn drain(fd: i32) {
     let mut buf = [0u8; 4096];
     while unsafe { libc::read(fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len()) } > 0 {}
@@ -745,7 +753,7 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
         x.c.flush()?;
         let mut timeout: i32 = -1;
         let mut at = |t: Instant| {
-            let ms = t.saturating_duration_since(Instant::now()).as_millis() as i32;
+            let ms = poll_ms(t.saturating_duration_since(Instant::now()));
             timeout = if timeout < 0 { ms } else { timeout.min(ms) };
         };
         if let Some(t) = reload {
@@ -791,5 +799,21 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
             reload = Some(Instant::now() + Duration::from_millis(150));
             redraw = redraw.max(app.files_changed());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn poll_timeout_rounds_up_so_the_loop_does_not_spin() {
+        assert_eq!(poll_ms(Duration::ZERO), 0);
+        assert_eq!(poll_ms(Duration::from_nanos(1)), 1);
+        assert_eq!(poll_ms(Duration::from_micros(999)), 1);
+        assert_eq!(poll_ms(Duration::from_millis(1)), 1);
+        assert_eq!(poll_ms(Duration::from_micros(1001)), 2);
+        assert_eq!(poll_ms(Duration::from_millis(150)), 150);
+        assert_eq!(poll_ms(Duration::from_secs(u64::MAX)), i32::MAX);
     }
 }
