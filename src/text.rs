@@ -96,6 +96,62 @@ impl Text {
         }
     }
 
+    /// The vertical metrics at `px` pixels, unrounded: ascent, descent
+    /// (below the baseline, negative) and line gap.
+    pub fn metrics(&self, px: f32) -> (f32, f32, f32) {
+        let s = self.font.as_scaled(PxScale::from(px));
+        (s.ascent(), s.descent(), s.line_gap())
+    }
+
+    /// The width of `s` laid out like [`Text::draw_precise`].
+    pub fn width_precise(&self, s: &str, px: f32) -> f32 {
+        let scaled = self.font.as_scaled(PxScale::from(px));
+        let mut w = 0.0;
+        let mut last = None;
+        for c in s.chars() {
+            let id = scaled.glyph_id(c);
+            if let Some(prev) = last {
+                w += scaled.kern(prev, id);
+            }
+            w += scaled.h_advance(id);
+            last = Some(id);
+        }
+        w
+    }
+
+    /// Lay out `s` the precise way: with kerning, every glyph outlined at
+    /// its exact fractional position and nothing cached, in the main font
+    /// only. For the few words of an overlay or a notice; `put(x, y,
+    /// coverage)` gets every covered pixel. Returns the width.
+    pub fn draw_precise(
+        &self,
+        x: f32,
+        baseline: f32,
+        s: &str,
+        px: f32,
+        mut put: impl FnMut(i32, i32, f32),
+    ) -> f32 {
+        let scaled = self.font.as_scaled(PxScale::from(px));
+        let mut pen = x;
+        let mut last = None;
+        for c in s.chars() {
+            let id = scaled.glyph_id(c);
+            if let Some(prev) = last {
+                pen += scaled.kern(prev, id);
+            }
+            let glyph = id.with_scale_and_position(px, point(pen, baseline));
+            if let Some(outline) = self.font.outline_glyph(glyph) {
+                let b = outline.px_bounds();
+                outline.draw(|gx, gy, cov| {
+                    put(b.min.x as i32 + gx as i32, b.min.y as i32 + gy as i32, cov)
+                });
+            }
+            pen += scaled.h_advance(id);
+            last = Some(id);
+        }
+        pen - x
+    }
+
     fn font_for(&mut self, c: char) -> FontArc {
         if self.font.glyph_id(c).0 != 0 || c.is_ascii() {
             return self.font.clone();
@@ -262,8 +318,23 @@ impl Text {
         size: Size,
         color: u32,
     ) -> i32 {
-        let mut pen = x as f32;
-        let base = y + size.ascent;
+        self.draw_at(cv, x as f32, y + size.ascent, s, size, color)
+            .ceil() as i32
+    }
+
+    /// Like [`Text::draw`], with the pen starting at a fractional `x` and
+    /// the baseline given: text laid out in logical points and scaled by
+    /// a HiDPI factor. Returns the advance, unrounded.
+    pub fn draw_at(
+        &mut self,
+        cv: &mut Canvas,
+        x: f32,
+        base: i32,
+        s: &str,
+        size: Size,
+        color: u32,
+    ) -> f32 {
+        let mut pen = x;
         let slot = self.slot(size);
         for c in s.chars() {
             if (c as u32) < 128 {
@@ -303,7 +374,7 @@ impl Text {
             }
             pen += self.advance(c, size);
         }
-        (pen - x as f32).ceil() as i32
+        pen - x
     }
 
     /// Lay out `s` like [`Text::draw`] (baseline at `y + size.ascent`) but

@@ -6,6 +6,8 @@
 //!   masks and the `fc-match` answer cached between starts.
 //! - [`pixfont`]: the 8x8 retro pixel font.
 //! - [`theme`]: the live NIRUX theme, read like NIRUWM reads it.
+//! - [`overlay`]: an on-screen overlay that clicks pass through (a 32-bit
+//!   picture at the bottom centre, shaped without a compositor).
 //! - [`x`]: the window, shared-memory upload, the keyboard map, the
 //!   single-instance claim.
 //! - [`shell`]: the event loop and the [`shell::App`] trait: damage-only
@@ -21,6 +23,7 @@
 #![allow(dead_code)]
 pub mod app;
 pub mod canvas;
+pub mod overlay;
 pub mod pixfont;
 pub mod shell;
 pub mod text;

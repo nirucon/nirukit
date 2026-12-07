@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased (dictate)
+
+What NIRUDICTATE needs, all additive: nothing changes for the apps already
+on NIRUKIT (no `App` method, no existing signature or behaviour changes).
+
+- `overlay`: an on-screen overlay on the caller's own connection, for a
+  service with its own event loop. `overlay::Picture` is a premultiplied
+  ARGB picture (anti-aliased rounded rectangles, circles, precise text,
+  BGRA bytes); `overlay::Overlay` is a 32-bit override-redirect window at
+  the bottom centre of the monitor the pointer is on, raised, never
+  focused, clicks pass through it; with a compositor it is translucent,
+  without one it is shaped to the opaque pixels. Its atoms are asked for in
+  one round trip and the pointer and the monitors in another (four round
+  trips before, in NIRUDICTATE's copy).
+- `Canvas::round_rect_aa` and `Canvas::line_aa`: an anti-aliased rounded
+  rectangle (a signed distance per pixel, with an alpha) and a round-capped
+  line at fractional window coordinates, for layouts in logical points
+  scaled by a HiDPI factor. Clipped to the tile like every other operation
+  (a test checks that tile by tile equals whole).
+- `Text::draw_at`: `Text::draw` with the pen starting at a fractional x and
+  the baseline given; returns the unrounded advance. `Text::draw` is now
+  this with whole numbers (the same arithmetic, the same pixels).
+- `Text::metrics`: ascent, descent and line gap at a size, unrounded.
+- `Text::draw_precise` and `Text::width_precise`: text with kerning, each
+  glyph outlined at its exact fractional position (nothing cached), in the
+  main font only, for the few words of an overlay.
+- x11rb's `randr` and `shape` features (for `overlay`).
+- Golden images of NIRUDICTATE (`golden/nirudictate.sh`, also a recipe in
+  `tools/golden.sh`): the overlay in ten states through the app's test hook
+  (`nirudictate --golden STATE`), shaped and translucent over picom, and
+  every tab of the control panel, the service idle, an open drop-down list
+  and the narrow layout, in three themes (96 images).
+
 ## 0.4.0
 
 What the file manager family needs (NIRUFM, NIRUEDITVIEW, NIRUPRODRIVE,

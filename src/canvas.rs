@@ -455,6 +455,141 @@ impl Canvas {
         }
     }
 
+    /// Blend `color` at window pixel (x, y) with coverage `a` (0..=255),
+    /// inside the clip.
+    #[inline]
+    fn blend_px(&mut self, x: i32, y: i32, color: u32, a: u32) {
+        let c = self.clip;
+        if a == 0 || x < c.x || y < c.y || x >= c.right() || y >= c.bottom() {
+            return;
+        }
+        let t = self.tile;
+        let i = ((y - t.y) * t.w + (x - t.x)) as usize;
+        let px = self.px();
+        px[i] = if a >= 255 {
+            color
+        } else {
+            Self::mix(px[i], color, a)
+        };
+    }
+
+    /// A row from `xa` to `xb` (window pixels) at coverage `a`.
+    fn span_aa(&mut self, y: i32, xa: i32, xb: i32, color: u32, a: u32) {
+        let c = self.clip;
+        if a == 0 || y < c.y || y >= c.bottom() {
+            return;
+        }
+        let (xa, xb) = (xa.max(c.x), xb.min(c.right()));
+        if xa >= xb {
+            return;
+        }
+        let t = self.tile;
+        let row = ((y - t.y) * t.w) as usize;
+        let (i0, i1) = (row + (xa - t.x) as usize, row + (xb - t.x) as usize);
+        let px = self.px();
+        if a >= 255 {
+            px[i0..i1].fill(color);
+        } else {
+            for p in &mut px[i0..i1] {
+                *p = Self::mix(*p, color, a);
+            }
+        }
+    }
+
+    /// An anti-aliased rounded rectangle at fractional window coordinates
+    /// (a signed distance per pixel), `alpha` 0..=1: layouts in logical
+    /// points scaled by a HiDPI factor. Clipped to the tile like every
+    /// other operation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn round_rect_aa(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        radius: f32,
+        color: u32,
+        alpha: f32,
+    ) {
+        if w <= 0.0 || h <= 0.0 || alpha <= 0.0 {
+            return;
+        }
+        let rad = radius.min(w / 2.0).min(h / 2.0).max(0.0);
+        let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+        let (hw, hh) = (w / 2.0, h / 2.0);
+        let amax = (alpha.clamp(0.0, 1.0) * 255.0).round();
+        let c = self.clip;
+        let ya = (y.floor() as i32).max(c.y);
+        let yb = ((y + h).ceil() as i32).min(c.bottom());
+        let xa = (x.floor() as i32).max(c.x);
+        let xb = ((x + w).ceil() as i32).min(c.right());
+        if xa >= xb || ya >= yb {
+            return;
+        }
+        let sdf = |px: f32, py: f32| {
+            let qx = (px - cx).abs() - (hw - rad);
+            let qy = (py - cy).abs() - (hh - rad);
+            (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - rad
+        };
+        for row in ya..yb {
+            let py = row as f32 + 0.5;
+            let in_corner_band = (py - cy).abs() > hh - rad - 0.5;
+            if in_corner_band || w < 4.0 {
+                for col in xa..xb {
+                    let cov = (0.5 - sdf(col as f32 + 0.5, py)).clamp(0.0, 1.0);
+                    if cov > 0.0 {
+                        self.blend_px(col, row, color, (cov * amax) as u32);
+                    }
+                }
+                continue;
+            }
+            // A straight band: anti-alias the two ends, fill the middle.
+            let vcov = (hh - (py - cy).abs() + 0.5).clamp(0.0, 1.0);
+            let (left, right) = (x, x + w);
+            let fl = left.ceil() as i32;
+            let fr = right.floor() as i32;
+            if fl > fr {
+                let cov = (right - left).clamp(0.0, 1.0) * vcov;
+                self.blend_px(left.floor() as i32, row, color, (cov * amax) as u32);
+                continue;
+            }
+            if (fl as f32) > left {
+                let cov = (fl as f32 - left) * vcov;
+                self.blend_px(fl - 1, row, color, (cov * amax) as u32);
+            }
+            if right > fr as f32 {
+                let cov = (right - fr as f32) * vcov;
+                self.blend_px(fr, row, color, (cov * amax) as u32);
+            }
+            self.span_aa(row, fl, fr, color, (vcov * amax) as u32);
+        }
+    }
+
+    /// A thick anti-aliased line with round caps, at fractional window
+    /// coordinates.
+    pub fn line_aa(&mut self, a: (f32, f32), b: (f32, f32), width: f32, color: u32) {
+        let hw = width / 2.0;
+        let c = self.clip;
+        let xa = ((a.0.min(b.0) - hw - 1.0).floor() as i32).max(c.x);
+        let xb = ((a.0.max(b.0) + hw + 1.0).ceil() as i32).min(c.right());
+        let ya = ((a.1.min(b.1) - hw - 1.0).floor() as i32).max(c.y);
+        let yb = ((a.1.max(b.1) + hw + 1.0).ceil() as i32).min(c.bottom());
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len2 = (dx * dx + dy * dy).max(1e-6);
+        for y in ya..yb {
+            for x in xa..xb {
+                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                let t = (((px - a.0) * dx + (py - a.1) * dy) / len2).clamp(0.0, 1.0);
+                let (qx, qy) = (a.0 + t * dx - px, a.1 + t * dy - py);
+                let d = (qx * qx + qy * qy).sqrt() - hw;
+                let cov = (0.5 - d).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    self.blend_px(x, y, color, (cov * 255.0) as u32);
+                }
+            }
+        }
+    }
+
     fn corner_inset(rad: i32, i: i32) -> i32 {
         let d = (rad - i) as f32 - 0.5;
         let r = rad as f32;
@@ -527,6 +662,36 @@ mod tests {
         c.fill(Rect::new(0, 0, 1000, 1000), 0x333333);
         assert_eq!(c.get(51, 21), 0x333333);
         assert_eq!(c.get(52, 22), 0x111111);
+    }
+
+    #[test]
+    fn anti_aliased_shapes_are_the_same_in_any_tile() {
+        let draw = |c: &mut Canvas| {
+            c.round_rect_aa(0.0, 0.0, 40.0, 20.0, 8.0, 0xffffff, 1.0);
+            c.round_rect_aa(2.5, 3.25, 30.5, 9.5, 4.0, 0x123456, 0.5);
+            c.line_aa((2.0, 10.0), (38.0, 17.0), 2.0, 0xff0000);
+        };
+        let mut whole = Canvas::new(40, 20);
+        draw(&mut whole);
+        assert_eq!(whole.get(20, 1), 0xffffff);
+        assert_eq!(whole.get(0, 0), 0);
+        assert_eq!(whole.get(1, 5), 0xffffff);
+        let half = whole.get(16, 8) & 0xff;
+        assert!((0xa0..=0xb0).contains(&half), "{half:x}");
+        let mut tile = Canvas::with_capacity(40 * 20);
+        for y in (0..20).step_by(6) {
+            for x in (0..40).step_by(7) {
+                let t = Rect::new(x, y, 7, 6);
+                tile.set_tile(t);
+                tile.fill(t, 0);
+                draw(&mut tile);
+                for py in y..(y + 6).min(20) {
+                    for px in x..(x + 7).min(40) {
+                        assert_eq!(tile.get(px, py), whole.get(px, py), "({px}, {py})");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

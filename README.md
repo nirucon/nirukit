@@ -10,6 +10,7 @@ each app.
 | `text` | The suite's monospace font, memory-mapped, cached glyph masks; the `fc-match` answer is cached between starts. |
 | `pixfont` | The 8x8 retro pixel font. |
 | `theme` | The live NIRUX theme, read the way NIRUWM reads it. |
+| `overlay` | An overlay that clicks pass through: a 32-bit picture at the bottom centre of the screen, translucent with a compositor, shaped without. |
 | `x` | The window, shared-memory upload, the keyboard map, the single-instance claim, the CLIPBOARD. |
 | `shell` | The event loop and the `App` trait: damage-only redraws, live theme reload, no wake-up while idle. |
 | `widgets` | Immediate-mode widgets (buttons, drop-downs, text fields, scroll regions, a modal layer) painted from a display list; `Widgets` runs them in the event loop. |
@@ -66,6 +67,10 @@ both in a private Xvfb must match:
 - NIRUEDITVIEW: a picture with help, details, the gallery, the slideshow,
   light, straighten and crop, the empty window, a PDF with find and the
   pages view, and a form being filled in, in three themes (42 images).
+
+- NIRUDICTATE: the overlay in ten states (test hook, shaped and over
+  picom) and every tab of the control panel, the service idle, an open
+  drop-down list and the narrow layout, in three themes (96 images).
 
 A binary may not grow by more than 10 %.
 
