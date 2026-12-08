@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased (b-tidy)
+## 0.6.1 (2026-12-08)
 
-Version 0.6.1. Additive: nothing changes for an app that does not ask for
+Additive: nothing changes for an app that does not ask for
 it, and at scale 1 nothing changes at all.
 
 - The shell reads the UI scale (`NIRU_UI_SCALE`, `ui_scale` in
