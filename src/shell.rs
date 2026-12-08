@@ -164,7 +164,17 @@ pub trait App {
     fn keyboard(&mut self, _min_keycode: u8, _per: u8, _keysyms: &[u32]) {}
     /// The window exists and is not mapped yet: the place for what the
     /// shell does not set up itself (more atoms, `XdndAware`).
+    /// [`crate::look::scale`] is already the window's UI scale here.
     fn opened(&mut self, _x: &mut X) {}
+    /// True when [`Opts::size`] and [`Opts::min`] are logical pixels: the
+    /// shell reads the UI scale before it creates the window and creates it
+    /// at that size times the scale, centred where [`Opts::pos`] centred
+    /// the unscaled one ([`scaled_geometry`]), so the first frame already
+    /// has the right size. False (the default): the sizes are device
+    /// pixels, as before.
+    fn logical_size(&self) -> bool {
+        false
+    }
     /// Every X event, before the shell looks at it. `Some` means the app
     /// handled it and the shell leaves it alone: files dropped on the
     /// window, a picture on the CLIPBOARD, keys with their raw modifier
@@ -376,21 +386,63 @@ fn sub_input(app: &mut dyn App, x: &mut X, w: Window, ev: &Event) -> Redraw {
     }
 }
 
+/// The window's size, minimum size and position at UI scale `s`, for an
+/// app whose [`Opts`] sizes are logical pixels ([`App::logical_size`]):
+/// size and minimum times the scale, the window's centre kept where `pos`
+/// put it, and the window kept on the screen when it fits.
+pub fn scaled_geometry(
+    size: (u16, u16),
+    min: (i32, i32),
+    pos: (i32, i32),
+    screen: (i32, i32),
+    s: f32,
+) -> ((u16, u16), (i32, i32), (i32, i32)) {
+    if s == 1.0 {
+        return (size, min, pos);
+    }
+    let px = |v: i32| crate::look::px_at(v, s);
+    let w = px(size.0 as i32).clamp(1, u16::MAX as i32);
+    let h = px(size.1 as i32).clamp(1, u16::MAX as i32);
+    let keep = |p: i32, old: i32, new: i32, room: i32| {
+        let c = p - (new - old) / 2;
+        if new <= room {
+            c.clamp(0, room - new)
+        } else {
+            c
+        }
+    };
+    let x = keep(pos.0, size.0 as i32, w, screen.0);
+    let y = keep(pos.1, size.1 as i32, h, screen.1);
+    ((w as u16, h as u16), (px(min.0), px(min.1)), (x, y))
+}
+
 pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
+    // The UI scale first, so the window is created at its size and the
+    // first frame is painted at it (no resize right after mapping), and
+    // `opened` and the first `resize` already see the right look::scale().
+    let (c, screen) = match o.conn.take() {
+        Some(conn) => conn,
+        None => x11rb::connect(None)?,
+    };
+    let mut ui_scale = crate::look::detect_scale(&c, screen);
+    let (size, min, pos) = if app.logical_size() {
+        let s = &c.setup().roots[screen];
+        let room = (s.width_in_pixels as i32, s.height_in_pixels as i32);
+        scaled_geometry(o.size, o.min, o.pos, room, ui_scale)
+    } else {
+        (o.size, o.min, o.pos)
+    };
+    o.size = size;
     let spec = Spec {
-        pos: o.pos,
-        size: o.size,
-        min: o.min,
+        pos,
+        size,
+        min,
         title: o.title,
         class: o.class,
         kind: o.kind,
     };
-    let mut x = match o.conn.take() {
-        Some((c, screen)) => X::open_with(c, screen, &spec)?,
-        None => X::open(&spec)?,
-    };
+    let mut x = X::open_with(c, screen, &spec)?;
     let request_atom = x.claim(o.claim, request_prop())?;
-    let mut ui_scale = crate::look::detect_scale(&x.c, x.screen_no());
     app.wm_name(x.wm_name());
     let mut theme: Theme = theme::load(x.root_theme().as_deref());
     let mut text = Text::new(theme.font_path.as_deref())?;
@@ -818,6 +870,32 @@ pub fn run(app: &mut dyn App, mut o: Opts, started: Instant) -> Res<()> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn scaled_geometry_keeps_the_centre_and_the_screen() {
+        let g = super::scaled_geometry;
+        // Scale 1: exactly what the app asked for.
+        assert_eq!(
+            g((800, 600), (400, 300), (560, 240), (1920, 1080), 1.0),
+            ((800, 600), (400, 300), (560, 240))
+        );
+        // Scale 2 on a 4K screen: twice the size, the same centre.
+        assert_eq!(
+            g((800, 600), (400, 300), (1520, 780), (3840, 2160), 2.0),
+            ((1600, 1200), (800, 600), (1120, 480))
+        );
+        // Too far right or up for the bigger window: pulled back on screen.
+        assert_eq!(
+            g((400, 300), (0, 0), (3600, -10), (3840, 2160), 1.5),
+            ((600, 450), (0, 0), (3240, 0))
+        );
+        // Bigger than the screen: centred where it was, not clamped.
+        assert_eq!(
+            g((1000, 800), (0, 0), (0, 0), (1280, 800), 2.0).0,
+            (2000, 1600)
+        );
+    }
+
     use super::*;
 
     #[test]

@@ -820,3 +820,109 @@ fn shell_paints_further_windows() {
     assert_eq!(app.main_presses, 0);
     assert!(app.painted.is_empty());
 }
+
+/// A shell app that records the sizes it is told and the window's
+/// geometry, then quits.
+struct Sized {
+    logical: bool,
+    resizes: Vec<(i32, i32)>,
+    scale_at_open: f32,
+    geometry: Option<(u16, u16)>,
+    quit: bool,
+}
+
+impl App for Sized {
+    fn paint(&mut self, f: &mut Frame) {
+        let t = f.cv.tile;
+        f.cv.fill(t, 0x223344);
+    }
+    fn dirty(&mut self, _out: &mut Vec<Rect>) {}
+    fn resize(&mut self, w: i32, h: i32) {
+        self.resizes.push((w, h));
+    }
+    fn prepare(&mut self, _text: &mut Text, _theme: &Theme) {}
+    fn key(&mut self, _k: &KeyEv) -> Redraw {
+        Redraw::None
+    }
+    fn mouse(&mut self, _m: Mouse) -> Redraw {
+        Redraw::None
+    }
+    fn poll(&mut self) -> Redraw {
+        Redraw::None
+    }
+    fn next_tick(&self) -> Option<Instant> {
+        Some(Instant::now() + Duration::from_millis(5))
+    }
+    fn tick(&mut self) -> Redraw {
+        Redraw::None
+    }
+    fn visible(&mut self, _v: bool) {}
+    fn title(&self) -> &str {
+        "sized"
+    }
+    fn wants_quit(&self) -> bool {
+        self.quit
+    }
+    fn logical_size(&self) -> bool {
+        self.logical
+    }
+    fn opened(&mut self, _x: &mut X) {
+        self.scale_at_open = nirukit::look::scale();
+    }
+    fn update(&mut self, x: &mut X) -> Redraw {
+        if self.geometry.is_none() {
+            let g = x.c.get_geometry(x.win).unwrap().reply().unwrap();
+            self.geometry = Some((g.width, g.height));
+        } else {
+            self.quit = true;
+        }
+        Redraw::None
+    }
+}
+
+fn sized_run(logical: bool) -> Sized {
+    let mut app = Sized {
+        logical,
+        resizes: Vec::new(),
+        scale_at_open: 0.0,
+        geometry: None,
+        quit: false,
+    };
+    let opts = shell::Opts {
+        title: "sized",
+        class: "nirukit-test",
+        size: (200, 150),
+        pos: (100, 100),
+        min: (50, 40),
+        kind: Kind::Normal,
+        icon: |_| Vec::new(),
+        watch: Vec::new(),
+        claim: None,
+        conn: None,
+    };
+    shell::run(&mut app, opts, Instant::now()).unwrap();
+    app
+}
+
+#[test]
+fn shell_reads_the_scale_before_the_window_exists() {
+    if !on() {
+        return;
+    }
+    nirukit::app::init("nirukit-test");
+    std::env::set_var("NIRU_UI_SCALE", "2");
+    let logical = sized_run(true);
+    let device = sized_run(false);
+    std::env::remove_var("NIRU_UI_SCALE");
+    nirukit::look::set_scale(1.0);
+    // The scale is known when the window is opened ...
+    assert_eq!(logical.scale_at_open, 2.0);
+    assert_eq!(device.scale_at_open, 2.0);
+    // ... and logical sizes are created scaled: the first size the app is
+    // told is the window's, with no resize after it.
+    assert_eq!(logical.geometry, Some((400, 300)));
+    assert_eq!(logical.resizes, vec![(400, 300)]);
+    // Device pixels stay as they were.
+    assert_eq!(device.geometry, Some((200, 150)));
+    assert_eq!(device.resizes, vec![(200, 150)]);
+}

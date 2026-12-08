@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased (b-tidy)
+
+Version 0.6.1. Additive: nothing changes for an app that does not ask for
+it, and at scale 1 nothing changes at all.
+
+- The shell reads the UI scale (`NIRU_UI_SCALE`, `ui_scale` in
+  `appearance.toml`, `Xft.dpi` / 96) before it creates the window, so
+  `look::scale()` is right in `App::opened` and at the first `resize`
+  (it was read right after the window was created).
+- `App::logical_size()` (default false): an app whose `Opts::size` and
+  `Opts::min` are logical pixels says so, and the shell creates the window
+  at that size times the scale, centred where `Opts::pos` centred the
+  unscaled one and kept on the screen. The first frame then has the right
+  size: no configure in `opened` and no resize right after mapping (the
+  workaround NIRUWALLPAPER has).
+- `shell::scaled_geometry`: that rule as a function (size, minimum,
+  position, screen, scale), for apps with their own event loop.
+- Tests: an Xvfb test opens a window at `NIRU_UI_SCALE=2` with logical and
+  with device sizes and checks the window's geometry and that the app is
+  told one size only.
+
 ## 0.6.0 (2026-12-07)
 
 One key standard and one look across the suite (NIRUX roadmap phase 5).
