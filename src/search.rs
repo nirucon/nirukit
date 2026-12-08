@@ -387,6 +387,40 @@ impl Index {
         hits
     }
 
+    /// Every match in the one order across kinds, when the rows of one list
+    /// are of several kinds (the unified launcher view): the same order
+    /// [`best_of`] gives for the kinds ranked one by one.
+    pub fn scored_by(
+        &self,
+        kind_of: impl Fn(usize) -> Kind,
+        query: &Query,
+        usage: &Usage,
+    ) -> Vec<Scored> {
+        let mut hits: Vec<Scored> = (0..self.len())
+            .filter_map(|i| {
+                let score = self.fields[i].score(query)?;
+                Some(Scored {
+                    kind: kind_of(i),
+                    index: i,
+                    pinned: self.favorite[i],
+                    score,
+                    frecency: usage.score(&self.keys[i]),
+                    label_len: self.fields[i].label_len,
+                })
+            })
+            .collect();
+        hits.sort_by(|a, b| {
+            a.across(b)
+                .then_with(|| {
+                    self.fields[a.index]
+                        .label()
+                        .cmp(self.fields[b.index].label())
+                })
+                .then_with(|| a.index.cmp(&b.index))
+        });
+        hits
+    }
+
     /// Order rows for a query.
     ///
     /// Favourites come first (at most five, by label). While searching the
@@ -529,11 +563,12 @@ impl Scored {
             .then_with(|| self.label_len.cmp(&other.label_len))
     }
 
-    /// The order across kinds: the text score, then frecency, then the kind,
-    /// then a shorter label. Pinning only counts inside a kind.
+    /// The order across kinds: pinned rows, the text score, frecency, the
+    /// kind, then a shorter label.
     fn across(&self, other: &Scored) -> std::cmp::Ordering {
-        self.score
-            .cmp(&other.score)
+        (!self.pinned)
+            .cmp(&!other.pinned)
+            .then_with(|| self.score.cmp(&other.score))
             .then_with(|| other.frecency.cmp(&self.frecency))
             .then_with(|| self.kind.cmp(&other.kind))
             .then_with(|| self.label_len.cmp(&other.label_len))
@@ -795,6 +830,38 @@ mod tests {
         assert_eq!((merged[0].kind, merged[0].index), (Kind::Setting, 1));
         assert_eq!(Kind::from_name("setting"), Some(Kind::Setting));
         assert!(best_of(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn scored_by_equals_best_of_over_kinds() {
+        let items: Vec<Row> = ["Term", "Terminal", "Termite", "Teams", "Tempo"]
+            .iter()
+            .map(|n| row(n))
+            .collect();
+        let kinds = [
+            Kind::Setting,
+            Kind::App,
+            Kind::Setting,
+            Kind::App,
+            Kind::Manual,
+        ];
+        let usage = Usage::default();
+        let q = Query::new("te");
+        let all = Index::new(&items).scored_by(|i| kinds[i], &q, &usage);
+        let mut lists = Vec::new();
+        for kind in [Kind::App, Kind::Setting, Kind::Manual] {
+            let picked: Vec<usize> = (0..items.len()).filter(|&i| kinds[i] == kind).collect();
+            let sub: Vec<Row> = picked.iter().map(|&i| row(&items[i].name)).collect();
+            let mut scored = Index::new(&sub).scored(kind, &q, &usage);
+            for s in &mut scored {
+                s.index = picked[s.index];
+            }
+            lists.push(scored);
+        }
+        let merged = best_of(lists);
+        let a: Vec<(Kind, usize)> = all.iter().map(|s| (s.kind, s.index)).collect();
+        let b: Vec<(Kind, usize)> = merged.iter().map(|s| (s.kind, s.index)).collect();
+        assert_eq!(a, b);
     }
 
     #[test]
