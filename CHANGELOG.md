@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 (unreleased)
+
+Additive.
+
+- `search`: the suite's one search engine, moved here from NIRULAUNCHER so
+  NIRULAUNCHER, NIRUPANEL and NIRUSETTINGS give the same answers: diacritic
+  folding, the match order of a word (exact, prefix, word, substring,
+  metadata, fuzzy), `Fields`/`Query`/`Index` (fields built once per row),
+  launch frecency (`Usage`, the history file helpers), favourites and the
+  "Recent" block, `Kind` and `best_of` (one order across kinds of rows) and
+  `highlight`.
+
 ## 0.6.1 (2026-12-08)
 
 Additive: nothing changes for an app that does not ask for

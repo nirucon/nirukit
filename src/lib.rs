@@ -29,6 +29,9 @@
 //!   key table and the help overlay drawn from it.
 //! - [`look`]: the shared look: font patterns, the HiDPI scale, the focus
 //!   ring, toasts, cards, empty states and error lines.
+//! - [`search`]: the suite's one search engine (matching, ranking,
+//!   frecency, one order across kinds), shared by NIRULAUNCHER, NIRUPANEL
+//!   and NIRUSETTINGS.
 //! - [`app`]: the program's name and what follows from it (trace switch,
 //!   cache folder, request property). Call [`app::init`] first in `main`.
 //!
@@ -46,6 +49,7 @@ pub mod overlay;
 pub mod pixfont;
 #[cfg(feature = "retro")]
 pub mod retro;
+pub mod search;
 pub mod shell;
 pub mod text;
 pub mod theme;
