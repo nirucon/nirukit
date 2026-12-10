@@ -138,7 +138,11 @@ pub fn file(name: &str, bytes: impl FnOnce() -> Vec<u8>) -> Option<PathBuf> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let base = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)?;
     let dir = base.join("nirukit");
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).ok()?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .ok()?;
     let path = dir.join(name);
     let data = bytes();
     if std::fs::metadata(&path).is_ok_and(|m| m.len() == data.len() as u64) {
@@ -161,7 +165,10 @@ pub fn file(name: &str, bytes: impl FnOnce() -> Vec<u8>) -> Option<PathBuf> {
 /// without output; the player dies with the caller. Its stream carries
 /// the player's process id, so the audio detector can leave it out
 /// ([`super::audio::Exclusions::set_extra`]).
-pub fn play_once(players: &super::music::Players, path: &std::path::Path) -> Option<std::process::Child> {
+pub fn play_once(
+    players: &super::music::Players,
+    path: &std::path::Path,
+) -> Option<std::process::Child> {
     use std::os::unix::process::CommandExt;
     let (player, program) = players.audio.first()?.clone();
     let (prog, args) = super::music::audio_command(player, &program, path);
@@ -186,7 +193,10 @@ mod tests {
     use super::*;
 
     fn rms(wav: &[u8]) -> f32 {
-        let s: Vec<f32> = wav[44..].chunks(2).map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / 32768.0).collect();
+        let s: Vec<f32> = wav[44..]
+            .chunks(2)
+            .map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / 32768.0)
+            .collect();
         (s.iter().map(|v| v * v).sum::<f32>() / s.len() as f32).sqrt()
     }
 
@@ -200,7 +210,10 @@ mod tests {
         // No click at the seam: the last and first samples are close.
         let first = i16::from_le_bytes([r[44], r[45]]);
         let last = i16::from_le_bytes([r[r.len() - 4], r[r.len() - 3]]);
-        assert!((i32::from(first) - i32::from(last)).abs() < 2500, "{first} {last}");
+        assert!(
+            (i32::from(first) - i32::from(last)).abs() < 2500,
+            "{first} {last}"
+        );
         // Same every time.
         assert_eq!(r, rain());
     }
@@ -209,7 +222,11 @@ mod tests {
     fn flaps_are_short() {
         let f = flaps();
         assert!(f.len() < 44 + RATE as usize * 4);
-        let peak = f[44..].chunks(2).map(|c| i16::from_le_bytes([c[0], c[1]]).unsigned_abs()).max().unwrap();
+        let peak = f[44..]
+            .chunks(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]).unsigned_abs())
+            .max()
+            .unwrap();
         assert!(peak > 3000 && peak < 30000, "{peak}");
     }
 }

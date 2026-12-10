@@ -172,7 +172,9 @@ impl Scene {
         };
         scene.draw_still();
         scene.toned = toned(&scene.colours.lut);
-        scene.drops = (0..DROPS).map(|k| scene.new_drop(k as u32 * 7919 + 13, 0.0, true)).collect();
+        scene.drops = (0..DROPS)
+            .map(|k| scene.new_drop(k as u32 * 7919 + 13, 0.0, true))
+            .collect();
         scene
     }
 
@@ -207,7 +209,11 @@ impl Scene {
         for y in 0..h {
             for x in 0..w {
                 let (ux, uy) = (x as f32 / s, y as f32 / s);
-                let tex = (paint::hash01((x as u32 / 2).wrapping_mul(73_856_093) ^ (y as u32 / 2).wrapping_mul(19_349_663)) - 0.5) * 5.0;
+                let tex = (paint::hash01(
+                    (x as u32 / 2).wrapping_mul(73_856_093)
+                        ^ (y as u32 / 2).wrapping_mul(19_349_663),
+                ) - 0.5)
+                    * 5.0;
                 let toward = (1.0 - ((ux - 760.0).abs() / 900.0)).clamp(0.0, 1.0);
                 let mut v = 20.0 + 16.0 * toward + tex - uy / UH * 6.0;
                 // A picture rail along the wall.
@@ -286,14 +292,20 @@ impl Scene {
             for x in 0..w {
                 let (ux, uy) = (x as f32 / s, y as f32 / s);
                 let i = (y * w + x) as usize;
-                let in_pane = panes.iter().any(|p| ux >= p.0 && ux < p.2 && uy >= p.1 && uy < p.3);
+                let in_pane = panes
+                    .iter()
+                    .any(|p| ux >= p.0 && ux < p.2 && uy >= p.1 && uy < p.3);
                 if in_pane {
                     let mut v = city[i];
                     // The blinds over the upper glass: slats with light
                     // between them.
                     if uy < BLINDS_TO {
                         let slat = ((uy - WINDOW.1) / 14.0).fract();
-                        v = if slat < 0.62 { 12.0 + slat * 18.0 } else { v * 0.8 + 8.0 };
+                        v = if slat < 0.62 {
+                            12.0 + slat * 18.0
+                        } else {
+                            v * 0.8 + 8.0
+                        };
                     } else {
                         self.glass[i] = 255;
                     }
@@ -301,7 +313,10 @@ impl Scene {
                     room[i] = v;
                 } else if ux >= WINDOW.0 && ux <= WINDOW.2 && uy >= WINDOW.1 && uy <= WINDOW.3 {
                     // The frame and mullions: dark painted wood, an edge lit.
-                    let edge = panes.iter().map(|p| dist_to_rect(ux, uy, *p)).fold(f32::MAX, f32::min);
+                    let edge = panes
+                        .iter()
+                        .map(|p| dist_to_rect(ux, uy, *p))
+                        .fold(f32::MAX, f32::min);
                     room[i] = 12.0 + if edge < 2.0 { 22.0 } else { 0.0 };
                 }
             }
@@ -311,10 +326,15 @@ impl Scene {
             for x in 0..w {
                 let (ux, uy) = (x as f32 / s, y as f32 / s);
                 let i = (y * w + x) as usize;
-                if (ux - (WINDOW.0 + 30.0)).abs() < 1.2 && uy > BLINDS_TO && uy < BLINDS_TO + 120.0 {
+                if (ux - (WINDOW.0 + 30.0)).abs() < 1.2 && uy > BLINDS_TO && uy < BLINDS_TO + 120.0
+                {
                     room[i] = 8.0;
                 }
-                if uy > WINDOW.3 && uy < WINDOW.3 + 9.0 && ux > WINDOW.0 - 14.0 && ux < WINDOW.2 + 14.0 {
+                if uy > WINDOW.3
+                    && uy < WINDOW.3 + 9.0
+                    && ux > WINDOW.0 - 14.0
+                    && ux < WINDOW.2 + 14.0
+                {
                     room[i] = 30.0 + (WINDOW.3 + 9.0 - uy) * 2.0;
                 }
             }
@@ -334,7 +354,8 @@ impl Scene {
                 let brim = (dx / 108.0).powi(2) + ((uy - (DESK_Y - 5.0)) / 11.0).powi(2);
                 let rise = ((DESK_Y - 8.0 - uy) / 64.0).clamp(0.0, 1.0);
                 let half = 56.0 - 12.0 * rise;
-                let top = DESK_Y - 72.0 + 9.0 * (dx / 48.0).powi(2) + 7.0 * (-(dx / 13.0).powi(2)).exp();
+                let top =
+                    DESK_Y - 72.0 + 9.0 * (dx / 48.0).powi(2) + 7.0 * (-(dx / 13.0).powi(2)).exp();
                 let crown = dx.abs() < half && uy > top && uy < DESK_Y - 6.0;
                 if brim < 1.0 || crown {
                     room[i] = 6.0;
@@ -426,7 +447,11 @@ impl Scene {
     fn new_drop(&self, seed: u32, t: f32, anywhere: bool) -> Drop {
         let panes = Self::panes();
         let pane = panes[2 + (paint::hash(seed) % 2) as usize];
-        let pane = if paint::hash01(seed ^ 5) < 0.35 { panes[(paint::hash(seed) % 2) as usize] } else { pane };
+        let pane = if paint::hash01(seed ^ 5) < 0.35 {
+            panes[(paint::hash(seed) % 2) as usize]
+        } else {
+            pane
+        };
         let top = pane.1.max(BLINDS_TO + 6.0);
         let x = pane.0 + 8.0 + paint::hash01(seed ^ 11) * (pane.2 - pane.0 - 16.0);
         let y = if anywhere {
@@ -447,7 +472,13 @@ impl Scene {
     }
 
     /// A new quote, typed from time `t`: its lines and attribution.
-    pub fn set_quote(&mut self, lines: &[String], attribution: Option<&str>, t: f32, at_once: bool) {
+    pub fn set_quote(
+        &mut self,
+        lines: &[String],
+        attribution: Option<&str>,
+        t: f32,
+        at_once: bool,
+    ) {
         let s = self.s;
         let adv = f32::from(self.font.width("M")).max(1.0);
         let cols = (((TEXT.2 - TEXT.0) * s) / adv).floor().max(8.0) as usize;
@@ -455,7 +486,8 @@ impl Scene {
         for line in lines {
             let mut cur = String::new();
             for word in line.split_whitespace() {
-                let need = cur.chars().count() + usize::from(!cur.is_empty()) + word.chars().count();
+                let need =
+                    cur.chars().count() + usize::from(!cur.is_empty()) + word.chars().count();
                 if need > cols && !cur.is_empty() {
                     rows.push(std::mem::take(&mut cur));
                 }
@@ -484,7 +516,9 @@ impl Scene {
         let text_seed = rows
             .iter()
             .flat_map(|r| r.chars())
-            .fold(0x811c_9dc5u32, |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193));
+            .fold(0x811c_9dc5u32, |h, c| {
+                (h ^ c as u32).wrapping_mul(0x0100_0193)
+            });
         for (r, row) in rows.iter().enumerate() {
             for (c, ch) in row.chars().enumerate() {
                 let seed = ((r as u32) << 16 ^ c as u32) ^ text_seed;
@@ -531,7 +565,16 @@ impl Scene {
             let gh = (f32::from(self.font.line_height()) * 1.4).ceil() as i32 + 4;
             px.resize((gw * gh) as usize, 0);
             let base = (gh as f32 * 0.72) as i32;
-            self.font.blend_into(&mut px, gw, 2.0, base, &ch.to_string(), 0xffffff, strength, 0.0);
+            self.font.blend_into(
+                &mut px,
+                gw,
+                2.0,
+                base,
+                &ch.to_string(),
+                0xffffff,
+                strength,
+                0.0,
+            );
             let (ox, oy) = (x.round() as i32 - 2, y.round() as i32 - base);
             for yy in 0..gh {
                 for xx in 0..gw {
@@ -560,7 +603,11 @@ impl Scene {
             if t >= d.until {
                 d.running = !d.running;
                 let h = paint::hash01(d.seed ^ (t * 7.0) as u32);
-                d.until = t + if d.running { 0.4 + h * 1.4 } else { 0.3 + h * 2.2 };
+                d.until = t + if d.running {
+                    0.4 + h * 1.4
+                } else {
+                    0.3 + h * 2.2
+                };
             }
             // Stick and slip: the speed eases towards running or stuck.
             let want = if d.running { 70.0 + d.r * 16.0 } else { 0.0 };
@@ -574,7 +621,11 @@ impl Scene {
                 }
             }
             d.trail.retain(|p| t - p.2 < 6.0);
-            let bottom = panes.iter().filter(|p| d.x >= p.0 && d.x < p.2).map(|p| p.3).fold(0.0, f32::max);
+            let bottom = panes
+                .iter()
+                .filter(|p| d.x >= p.0 && d.x < p.2)
+                .map(|p| p.3)
+                .fold(0.0, f32::max);
             let out = d.y > bottom - 2.0 || bottom == 0.0;
             if out {
                 let seed = d.seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
@@ -622,7 +673,11 @@ impl Scene {
         self.grain_step = Some(step);
         let frame_no = step;
         // Projector flicker, and lightning on a failed attempt.
-        let mut gain = if still { 1.0 } else { 1.0 + (paint::hash01(frame_no ^ 0x9e37) - 0.5) * 0.035 };
+        let mut gain = if still {
+            1.0
+        } else {
+            1.0 + (paint::hash01(frame_no ^ 0x9e37) - 0.5) * 0.035
+        };
         if facts.wrong {
             let f = (t * 9.0).sin().max(0.0) * (t * 3.1).cos().abs();
             gain += f * 0.9;
@@ -678,7 +733,10 @@ impl Scene {
         let (gx, gy) = if still {
             (0, 0)
         } else {
-            (paint::hash(frame_no) as usize & 255, paint::hash(frame_no ^ 0xabcd) as usize & 255)
+            (
+                paint::hash(frame_no) as usize & 255,
+                paint::hash(frame_no ^ 0xabcd) as usize & 255,
+            )
         };
         let speck = (!still && paint::hash01(frame_no ^ 0x77) < 0.18).then(|| {
             (
@@ -688,7 +746,9 @@ impl Scene {
                 paint::hash01(frame_no ^ 4) < 0.6,
             )
         });
-        let level: Vec<usize> = (0..256).map(|v| ((v as f32 * gain).round().clamp(0.0, 255.0) as usize) * 33).collect();
+        let level: Vec<usize> = (0..256)
+            .map(|v| ((v as f32 * gain).round().clamp(0.0, 255.0) as usize) * 33)
+            .collect();
         // What moves between grain steps: the glass, the typed text while
         // it types or fades, the wall while a car's light passes.
         let regions: Vec<Rect> = if whole {
@@ -702,7 +762,8 @@ impl Scene {
                 (x0, y0, x1 - x0, y1 - y0)
             };
             let mut r = vec![px(WINDOW)];
-            let typing = self.inked < self.typed.len() || (t > self.quote_end && t < self.quote_end + FADE + 0.1);
+            let typing = self.inked < self.typed.len()
+                || (t > self.quote_end && t < self.quote_end + FADE + 0.1);
             if typing {
                 r.push(px((TEXT.0 - 4.0, TEXT.1, TEXT.2 + 40.0, TEXT.3)));
             }
@@ -763,7 +824,11 @@ impl Scene {
             let left = at - (uy - 120.0) * 0.55;
             let x0 = ((left * s) as i32).clamp(0, w);
             let x1 = (((left + 380.0) * s).ceil() as i32).clamp(0, w);
-            let ey = paint::smooth((uy - 70.0) / 50.0) * paint::smooth((560.0 - uy) / 60.0) * strength * 64.0 / 255.0;
+            let ey = paint::smooth((uy - 70.0) / 50.0)
+                * paint::smooth((560.0 - uy) / 60.0)
+                * strength
+                * 64.0
+                / 255.0;
             if ey <= 0.0 || x1 <= x0 {
                 continue;
             }
@@ -822,7 +887,8 @@ impl Scene {
                         if self.glass[i] == 0 {
                             continue;
                         }
-                        let dd = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+                        let dd =
+                            ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
                         if dd < r {
                             let v = f32::from(self.grey[i]);
                             self.grey[i] = (v * (1.0 - a * 0.5)) as u8;
@@ -838,7 +904,11 @@ impl Scene {
     /// The still picture's drops: a few at rest.
     fn draw_beads_still(&mut self) {
         let s = self.s;
-        let beads: Vec<(f32, f32, f32)> = self.drops.iter().map(|d| (d.x * s, d.y * s, d.r * s)).collect();
+        let beads: Vec<(f32, f32, f32)> = self
+            .drops
+            .iter()
+            .map(|d| (d.x * s, d.y * s, d.r * s))
+            .collect();
         for (x, y, r) in beads {
             self.lens(x, y, r);
         }
@@ -892,7 +962,10 @@ fn blind_light(x: f32, y: f32, at: f32, _phase: f32) -> f32 {
     if !(0.0..380.0).contains(&u) || !(70.0..560.0).contains(&y) {
         return 0.0;
     }
-    let edge = paint::smooth(u / 40.0) * paint::smooth((380.0 - u) / 40.0) * paint::smooth((y - 70.0) / 50.0) * paint::smooth((560.0 - y) / 60.0);
+    let edge = paint::smooth(u / 40.0)
+        * paint::smooth((380.0 - u) / 40.0)
+        * paint::smooth((y - 70.0) / 50.0)
+        * paint::smooth((560.0 - y) / 60.0);
     // Slats: bright bands, slanted the other way, a little soft.
     let band = ((y + x * 0.18) / 26.0).fract();
     let stripe = paint::smooth((0.5 - (band - 0.5).abs() - 0.12) / 0.1);
@@ -930,7 +1003,8 @@ fn blur(v: &mut [f32], w: i32, h: i32, r: i32) {
         }
         for y in 0..h {
             v[(y * w + x) as usize] = acc / n;
-            acc += tmp[((y + r + 1).min(h - 1) * w + x) as usize] - tmp[((y - r).max(0) * w + x) as usize];
+            acc += tmp[((y + r + 1).min(h - 1) * w + x) as usize]
+                - tmp[((y - r).max(0) * w + x) as usize];
         }
     }
 }
@@ -967,14 +1041,20 @@ mod tests {
     use super::*;
 
     fn font() -> Option<TextRenderer> {
-        let path = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf"]
-            .into_iter()
-            .find(|p| std::path::Path::new(p).exists())?;
+        let path = [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+            "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+        ]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())?;
         TextRenderer::new(path, 16.0, &x11rb::protocol::xproto::Setup::default()).ok()
     }
 
     fn lines() -> Vec<String> {
-        vec!["Cattle die, kinsmen die,".into(), "you yourself will also die.".into()]
+        vec![
+            "Cattle die, kinsmen die,".into(),
+            "you yourself will also die.".into(),
+        ]
     }
 
     #[test]
@@ -982,7 +1062,11 @@ mod tests {
         let Some(font) = font() else {
             return;
         };
-        let mut scene = Scene::new(0.5, Colours::new(&super::super::palette::Palette::default(), 0), &font);
+        let mut scene = Scene::new(
+            0.5,
+            Colours::new(&super::super::palette::Palette::default(), 0),
+            &font,
+        );
         scene.set_quote(&lines(), Some("— Hávamál 77"), 0.0, false);
         assert!(!scene.wants_quote(1.0));
         scene.update(0.5, &Facts::default());
@@ -1025,7 +1109,11 @@ mod tests {
         let Some(font) = font() else {
             return;
         };
-        let mut scene = Scene::new(0.4, Colours::new(&super::super::palette::Palette::default(), 0), &font);
+        let mut scene = Scene::new(
+            0.4,
+            Colours::new(&super::super::palette::Palette::default(), 0),
+            &font,
+        );
         // Frame 240 starts a grain step: the whole picture; frame 241 only
         // what moves (the glass, the wall while the light passes).
         let first = scene.update(240.0 / FPS, &Facts::default());
@@ -1035,7 +1123,10 @@ mod tests {
         assert_ne!(&one, scene.picture());
         let area: i32 = rects.iter().map(|r| r.2 * r.3).sum();
         assert!(area < scene.w * scene.h * 3 / 4, "{rects:?}");
-        assert_eq!(scene.update(242.0 / FPS, &Facts::default()), vec![scene.size()]);
+        assert_eq!(
+            scene.update(242.0 / FPS, &Facts::default()),
+            vec![scene.size()]
+        );
         assert!(Scene::sweep(9.0).is_some() && Scene::sweep(30.0).is_none());
     }
 
@@ -1050,9 +1141,16 @@ mod tests {
         let Some(font) = font() else {
             return;
         };
-        let s: f32 = std::env::var("NOIR_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+        let s: f32 = std::env::var("NOIR_SCALE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1.0);
         let dir = std::path::PathBuf::from(dir);
-        let mut scene = Scene::new(s, Colours::new(&super::super::palette::Palette::default(), 0xd7b36a), &font);
+        let mut scene = Scene::new(
+            s,
+            Colours::new(&super::super::palette::Palette::default(), 0xd7b36a),
+            &font,
+        );
         scene.set_quote(&lines(), Some("— Hávamál 77"), 0.0, false);
         let mut t = 0.0;
         for (k, until) in [3.0f32, 12.0, 14.0, 40.0].iter().enumerate() {
@@ -1067,6 +1165,11 @@ mod tests {
             t += 1.0 / FPS;
             scene.update(t, &Facts::default());
         }
-        eprintln!("noir: {:.2} ms a frame at {}x{}", started.elapsed().as_secs_f64() * 1000.0 / 48.0, scene.w, scene.h);
+        eprintln!(
+            "noir: {:.2} ms a frame at {}x{}",
+            started.elapsed().as_secs_f64() * 1000.0 / 48.0,
+            scene.w,
+            scene.h
+        );
     }
 }

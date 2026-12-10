@@ -895,4 +895,3 @@ pub fn prune(events: Vec<Event>, before: NaiveDate) -> Vec<Event> {
         })
         .collect()
 }
-

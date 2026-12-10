@@ -177,10 +177,18 @@ impl Rack {
                 levels::deflection(facts.sample.rms[c])
             };
             moving |= self.needles[c].step(target, dt);
-            let peak = if facts.reduced { 0.0 } else { facts.sample.peak[c] };
+            let peak = if facts.reduced {
+                0.0
+            } else {
+                facts.sample.peak[c]
+            };
             moving |= self.lamps[c].step(peak, dt);
         }
-        let want = if facts.playing && !facts.reduced { 1.0 } else { 0.0 };
+        let want = if facts.playing && !facts.reduced {
+            1.0
+        } else {
+            0.0
+        };
         if self.speed != want {
             let rate = if want > self.speed {
                 1.0 / SPIN_UP
@@ -299,7 +307,12 @@ impl Scene {
         let s = self.s;
         let x0 = (r.0 * s).floor() as i32;
         let y0 = (r.1 * s).floor() as i32;
-        (x0, y0, (r.2 * s).ceil() as i32 - x0, (r.3 * s).ceil() as i32 - y0)
+        (
+            x0,
+            y0,
+            (r.2 * s).ceil() as i32 - x0,
+            (r.3 * s).ceil() as i32 - y0,
+        )
     }
 
     fn needle_tip(&self, m: usize, value: u16) -> ((f32, f32), (f32, f32)) {
@@ -319,7 +332,12 @@ impl Scene {
         let x1 = a.0.max(b.0) + pad + 3.0 * self.s;
         let y0 = b.1.min(a.1) - pad;
         let y1 = a.1.max(b.1) + pad;
-        let r = (x0.floor() as i32, y0.floor() as i32, (x1 - x0).ceil() as i32 + 1, (y1 - y0).ceil() as i32 + 1);
+        let r = (
+            x0.floor() as i32,
+            y0.floor() as i32,
+            (x1 - x0).ceil() as i32 + 1,
+            (y1 - y0).ceil() as i32 + 1,
+        );
         let face = self.meters[m].rect;
         let clipped = paint::clip((r.0 - face.0, r.1 - face.1, r.2, r.3), face.2, face.3);
         (clipped.0 + face.0, clipped.1 + face.1, clipped.2, clipped.3)
@@ -327,7 +345,12 @@ impl Scene {
 
     fn lamp_box(&self, at: (f32, f32)) -> Rect {
         let r = (LAMP_R + 9.0) * self.s;
-        self.px((at.0 * 1.0 - r / self.s, at.1 - r / self.s, at.0 + r / self.s, at.1 + r / self.s))
+        self.px((
+            at.0 * 1.0 - r / self.s,
+            at.1 - r / self.s,
+            at.0 + r / self.s,
+            at.1 + r / self.s,
+        ))
     }
 
     fn hub_box(&self, i: usize) -> Rect {
@@ -341,7 +364,12 @@ impl Scene {
     }
 
     fn keys_box(&self) -> Rect {
-        self.px((KEYS_X.0 - 4.0, KEYS_Y.0 - 6.0, KEYS_X.1 + 4.0, KEYS_Y.1 + 8.0))
+        self.px((
+            KEYS_X.0 - 4.0,
+            KEYS_Y.0 - 6.0,
+            KEYS_X.1 + 4.0,
+            KEYS_Y.1 + 8.0,
+        ))
     }
 
     fn label_box(&self) -> Rect {
@@ -371,7 +399,12 @@ impl Scene {
                     x1 = x1.max(x);
                 }
             }
-            let r = ((x0 - pad).floor() as i32, y, (x1 - x0 + 2.0 * pad).ceil() as i32 + 1, y1 - y);
+            let r = (
+                (x0 - pad).floor() as i32,
+                y,
+                (x1 - x0 + 2.0 * pad).ceil() as i32 + 1,
+                y1 - y,
+            );
             let r = paint::clip((r.0 - whole.0, r.1 - whole.1, r.2, r.3), whole.2, whole.3);
             if r.2 > 0 && r.3 > 0 {
                 out.push((r.0 + whole.0, r.1 + whole.1, r.2, r.3));
@@ -450,7 +483,10 @@ impl Scene {
         let c = self.colours.clone();
         let t_rect = (at.0, at.1, tile.w, tile.h);
         let hit = |r: Rect| {
-            r.0 < t_rect.0 + t_rect.2 && t_rect.0 < r.0 + r.2 && r.1 < t_rect.1 + t_rect.3 && t_rect.1 < r.1 + r.3
+            r.0 < t_rect.0 + t_rect.2
+                && t_rect.0 < r.0 + r.2
+                && r.1 < t_rect.1 + t_rect.3
+                && t_rect.1 < r.1 + r.3
         };
         let (ox, oy) = (at.0 as f32, at.1 as f32);
         // The meters: face, needle shadow and needle, then what lies over.
@@ -483,19 +519,32 @@ impl Scene {
                     let (fx, fy) = (sx as f32 + 0.5, sy as f32 + 0.5);
                     if ((fx - a.0) * nx + (fy - a.1) * ny).abs() > reach || fy > a.1 + reach {
                         let over = meter.alpha[fi];
-                        tile.px[(y * tile.w + x) as usize] =
-                            if over > 0.0 { mix(lit, meter.over.px[fi], over) } else { lit };
+                        tile.px[(y * tile.w + x) as usize] = if over > 0.0 {
+                            mix(lit, meter.over.px[fi], over)
+                        } else {
+                            lit
+                        };
                         continue;
                     }
                     // The needle's shadow on the face, a little right and down.
                     let off = 3.2 * s;
                     let sh = sd_taper(fx - off, fy - off * 0.6, a, b, width * 2.2, width * 1.2);
-                    let mut out = mix(lit, mix(lit, c.bg, 0.7), (0.5 - sh / (2.5 * s)).clamp(0.0, 1.0) * 0.32);
+                    let mut out = mix(
+                        lit,
+                        mix(lit, c.bg, 0.7),
+                        (0.5 - sh / (2.5 * s)).clamp(0.0, 1.0) * 0.32,
+                    );
                     let d = sd_taper(fx, fy, a, b, width * 1.35, width * 0.75);
                     let needle = mix(0x16110c, c.bg, 0.15);
                     out = mix(out, needle, (0.5 - d).clamp(0.0, 1.0));
                     // The tip is red, like the meters of the time.
-                    let tipd = sd_segment(fx, fy, b, (a.0 + (b.0 - a.0) * 0.86, a.1 + (b.1 - a.1) * 0.86), width * 0.9);
+                    let tipd = sd_segment(
+                        fx,
+                        fy,
+                        b,
+                        (a.0 + (b.0 - a.0) * 0.86, a.1 + (b.1 - a.1) * 0.86),
+                        width * 0.9,
+                    );
                     out = mix(out, 0x9c2a1c, (0.5 - tipd).clamp(0.0, 1.0));
                     let over = meter.alpha[fi];
                     if over > 0.0 {
@@ -545,7 +594,12 @@ impl Scene {
             lamp(tile, POWER_LAMP, 0.85, colour);
         }
         if hit(self.lamp_box(PLAY_LAMP)) {
-            lamp(tile, PLAY_LAMP, if look.playing { 1.0 } else { 0.0 }, 0x52e07a);
+            lamp(
+                tile,
+                PLAY_LAMP,
+                if look.playing { 1.0 } else { 0.0 },
+                0x52e07a,
+            );
         }
         // The hubs: white plastic rings with six teeth, turning.
         for i in 0..2 {
@@ -579,7 +633,12 @@ impl Scene {
                 let b = (cx + dx * r * 0.40, cy + dy * r * 0.40);
                 let wt = (3.8 * s).max(1.5);
                 tile.shape(
-                    (a.0.min(b.0) - wt, a.1.min(b.1) - wt, a.0.max(b.0) + wt, a.1.max(b.1) + wt),
+                    (
+                        a.0.min(b.0) - wt,
+                        a.1.min(b.1) - wt,
+                        a.0.max(b.0) + wt,
+                        a.1.max(b.1) + wt,
+                    ),
                     |x, y| sd_segment(x, y, a, b, wt),
                     |_, _| white,
                     1.0,
@@ -606,7 +665,11 @@ impl Scene {
             // A wheel turns on only while the one below goes from 9 to 0.
             let tens_whole = (value / 10.0).floor();
             let carry1 = (units - 9.0).clamp(0.0, 1.0);
-            let carry2 = if tens_whole.rem_euclid(10.0) == 9.0 { carry1 } else { 0.0 };
+            let carry2 = if tens_whole.rem_euclid(10.0) == 9.0 {
+                carry1
+            } else {
+                0.0
+            };
             let wheels = [
                 (value / 100.0).floor().rem_euclid(10.0) + carry2,
                 tens_whole.rem_euclid(10.0) + carry1,
@@ -634,7 +697,8 @@ impl Scene {
                         if tx < 0 || tx >= tile.w {
                             continue;
                         }
-                        let dx = ((sx - x0) as f32 / (x1 - x0).max(1) as f32 * (self.digits.w - 1) as f32) as i32;
+                        let dx = ((sx - x0) as f32 / (x1 - x0).max(1) as f32
+                            * (self.digits.w - 1) as f32) as i32;
                         let p = self.digits.get(dx, dy);
                         tile.px[(ty * tile.w + tx) as usize] = paint::scale(p, k);
                     }
@@ -670,14 +734,21 @@ fn draw_rack(img: &mut Img, s: f32, c: &Colours, small: &mut TextRenderer, big: 
     for unit in [RECEIVER, DECK] {
         let r = u(unit);
         let metal = c.metal;
-        img.glow(r, |x, y| sd_rrect(x, y, r, 10.0 * s), 0x000000, 0.6, 14.0 * s);
+        img.glow(
+            r,
+            |x, y| sd_rrect(x, y, r, 10.0 * s),
+            0x000000,
+            0.6,
+            14.0 * s,
+        );
         img.shape(
             r,
             |x, y| sd_rrect(x, y, r, 8.0 * s),
             |x, y| {
                 // Fine horizontal brushing, and a soft top light.
                 let row = (y / s.max(0.5)) as u32;
-                let streak = paint::hash01(row.wrapping_mul(2654435761) ^ (x / (40.0 * s)) as u32) - 0.5;
+                let streak =
+                    paint::hash01(row.wrapping_mul(2654435761) ^ (x / (40.0 * s)) as u32) - 0.5;
                 let k = 1.0 + streak * 0.05 - ((y - r.1) / (r.3 - r.1)) * 0.12;
                 paint::scale(metal, k)
             },
@@ -686,13 +757,27 @@ fn draw_rack(img: &mut Img, s: f32, c: &Colours, small: &mut TextRenderer, big: 
         // Highlight on the top edge, shade on the bottom.
         img.shape(
             (r.0, r.1, r.2, r.1 + 3.0 * s),
-            |x, y| sd_rrect(x, y, (r.0 + 6.0 * s, r.1 + 1.0 * s, r.2 - 6.0 * s, r.1 + 2.4 * s), 1.0),
+            |x, y| {
+                sd_rrect(
+                    x,
+                    y,
+                    (r.0 + 6.0 * s, r.1 + 1.0 * s, r.2 - 6.0 * s, r.1 + 2.4 * s),
+                    1.0,
+                )
+            },
             |_, _| mix(metal, 0xffffff, 0.25),
             0.8,
         );
         img.shape(
             (r.0, r.3 - 4.0 * s, r.2, r.3),
-            |x, y| sd_rrect(x, y, (r.0 + 6.0 * s, r.3 - 3.0 * s, r.2 - 6.0 * s, r.3 - 1.0 * s), 1.0),
+            |x, y| {
+                sd_rrect(
+                    x,
+                    y,
+                    (r.0 + 6.0 * s, r.3 - 3.0 * s, r.2 - 6.0 * s, r.3 - 1.0 * s),
+                    1.0,
+                )
+            },
             |_, _| mix(metal, 0x000000, 0.5),
             0.8,
         );
@@ -707,7 +792,12 @@ fn draw_rack(img: &mut Img, s: f32, c: &Colours, small: &mut TextRenderer, big: 
     for m in METERS.iter() {
         let r = u(*m);
         // The bezel: a dark frame around the lit face.
-        img.shape(r, |x, y| sd_rrect(x, y, r, 9.0 * s), |_, _| mix(c.metal, 0x000000, 0.72), 1.0);
+        img.shape(
+            r,
+            |x, y| sd_rrect(x, y, r, 9.0 * s),
+            |_, _| mix(c.metal, 0x000000, 0.72),
+            1.0,
+        );
         img.shape(
             r,
             |x, y| {
@@ -721,33 +811,89 @@ fn draw_rack(img: &mut Img, s: f32, c: &Colours, small: &mut TextRenderer, big: 
     // Engraving under the meters.
     let ink = c.ink;
     let base = 352.0 * s;
-    small.blend_into(&mut img.px, img.w, (POWER_LAMP.0 + 16.0) * s, (base + 0.0) as i32, "POWER", ink, 0.9, 2.0 * s);
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        (POWER_LAMP.0 + 16.0) * s,
+        (base + 0.0) as i32,
+        "POWER",
+        ink,
+        0.9,
+        2.0 * s,
+    );
     for at in LAMPS.iter() {
         let w = small.spaced_width("PEAK", 2.0 * s);
-        small.blend_into(&mut img.px, img.w, (at.0 - 16.0) * s - w, base as i32, "PEAK", ink, 0.9, 2.0 * s);
+        small.blend_into(
+            &mut img.px,
+            img.w,
+            (at.0 - 16.0) * s - w,
+            base as i32,
+            "PEAK",
+            ink,
+            0.9,
+            2.0 * s,
+        );
     }
     let brand = "NIRUX";
-    big.blend_into(&mut img.px, img.w, 214.0 * s, (370.0 * s) as i32, brand, mix(ink, c.fg, 0.4), 1.0, 9.0 * s);
+    big.blend_into(
+        &mut img.px,
+        img.w,
+        214.0 * s,
+        (370.0 * s) as i32,
+        brand,
+        mix(ink, c.fg, 0.4),
+        1.0,
+        9.0 * s,
+    );
     let model = "STEREO AMPLIFIER  HF-77";
-    small.blend_into(&mut img.px, img.w, 216.0 * s, (394.0 * s) as i32, model, mix(ink, c.metal, 0.3), 0.9, 2.2 * s);
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        216.0 * s,
+        (394.0 * s) as i32,
+        model,
+        mix(ink, c.metal, 0.3),
+        0.9,
+        2.2 * s,
+    );
     // Two knobs, between the meters' engraving.
     for kx in [600.0, 690.0] {
         knob(img, (kx * s, 360.0 * s), 15.0 * s, c);
     }
     for (kx, label) in [(600.0, "BALANCE"), (690.0, "VOLUME")] {
         let w = small.spaced_width(label, 1.0 * s);
-        small.blend_into(&mut img.px, img.w, kx * s - w / 2.0, (394.0 * s) as i32, label, mix(ink, c.metal, 0.3), 0.9, 1.0 * s);
+        small.blend_into(
+            &mut img.px,
+            img.w,
+            kx * s - w / 2.0,
+            (394.0 * s) as i32,
+            label,
+            mix(ink, c.metal, 0.3),
+            0.9,
+            1.0 * s,
+        );
     }
     // ---- the cassette deck ----
     let win = u(WINDOW);
-    img.shape(win, |x, y| sd_rrect(x, y, win, 10.0 * s), |_, _| mix(c.metal, 0x000000, 0.8), 1.0);
+    img.shape(
+        win,
+        |x, y| sd_rrect(x, y, win, 10.0 * s),
+        |_, _| mix(c.metal, 0x000000, 0.8),
+        1.0,
+    );
     // The cassette: shell, screws, label, the reel window and the tape.
     let shell = u(SHELL);
     let shell_c = mix(0x1d1b19, c.border, 0.25);
     img.shape(
         shell,
         |x, y| sd_rrect(x, y, shell, 12.0 * s),
-        |x, y| paint::scale(shell_c, 1.0 + ((x - shell.0) / (shell.2 - shell.0) - 0.5) * -0.12 + ((y - shell.1) / (shell.3 - shell.1)) * -0.1),
+        |x, y| {
+            paint::scale(
+                shell_c,
+                1.0 + ((x - shell.0) / (shell.2 - shell.0) - 0.5) * -0.12
+                    + ((y - shell.1) / (shell.3 - shell.1)) * -0.1,
+            )
+        },
         1.0,
     );
     // The lower trapezoid where the heads go in.
@@ -765,35 +911,96 @@ fn draw_rack(img: &mut Img, s: f32, c: &Colours, small: &mut TextRenderer, big: 
     );
     for hx in [196.0, 254.0, 382.0, 440.0] {
         let hole = (hx * s - 7.0 * s, 714.0 * s, hx * s + 7.0 * s, 730.0 * s);
-        img.shape(hole, |x, y| sd_rrect(x, y, hole, 2.0 * s), |_, _| 0x050505, 1.0);
+        img.shape(
+            hole,
+            |x, y| sd_rrect(x, y, hole, 2.0 * s),
+            |_, _| 0x050505,
+            1.0,
+        );
     }
-    for (sx, sy) in [(112.0, 496.0), (524.0, 496.0), (112.0, 722.0), (524.0, 722.0), (318.0, 724.0)] {
+    for (sx, sy) in [
+        (112.0, 496.0),
+        (524.0, 496.0),
+        (112.0, 722.0),
+        (524.0, 722.0),
+        (318.0, 724.0),
+    ] {
         screw(img, (sx * s, sy * s), 4.5 * s, c);
     }
     // The label: paper with a coloured band and the title.
     let label = u(LABEL);
     let paper = mix(0xefe6d2, c.fg, 0.2);
-    img.shape(label, |x, y| sd_rrect(x, y, label, 4.0 * s), |_, _| paper, 1.0);
+    img.shape(
+        label,
+        |x, y| sd_rrect(x, y, label, 4.0 * s),
+        |_, _| paper,
+        1.0,
+    );
     let band = (label.0, label.1 + 8.0 * s, label.2, label.1 + 40.0 * s);
-    img.shape(band, |x, y| sd_rrect(x, y, band, 0.5), |_, _| mix(c.accent, 0x000000, 0.08), 1.0);
-    small.blend_into(&mut img.px, img.w, label.0 + 14.0 * s, (label.1 + 30.0 * s) as i32, "NIRUX", 0x101010, 0.95, 4.0 * s);
+    img.shape(
+        band,
+        |x, y| sd_rrect(x, y, band, 0.5),
+        |_, _| mix(c.accent, 0x000000, 0.08),
+        1.0,
+    );
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        label.0 + 14.0 * s,
+        (label.1 + 30.0 * s) as i32,
+        "NIRUX",
+        0x101010,
+        0.95,
+        4.0 * s,
+    );
     let tag = "C-60  CHROME";
     let tw = small.spaced_width(tag, 2.0 * s);
-    small.blend_into(&mut img.px, img.w, label.2 - 14.0 * s - tw, (label.1 + 30.0 * s) as i32, tag, 0x101010, 0.9, 2.0 * s);
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        label.2 - 14.0 * s - tw,
+        (label.1 + 30.0 * s) as i32,
+        tag,
+        0x101010,
+        0.9,
+        2.0 * s,
+    );
     for k in 0..2 {
         let y = label.1 + (66.0 + 22.0 * k as f32) * s;
         img.shape(
             (label.0 + 18.0 * s, y - s, label.2 - 18.0 * s, y + s),
-            |x, yy| sd_segment(x, yy, (label.0 + 18.0 * s, y), (label.2 - 18.0 * s, y), 0.8 * s),
+            |x, yy| {
+                sd_segment(
+                    x,
+                    yy,
+                    (label.0 + 18.0 * s, y),
+                    (label.2 - 18.0 * s, y),
+                    0.8 * s,
+                )
+            },
             |_, _| mix(paper, 0x6a6a90, 0.45),
             0.8,
         );
     }
     let side = "A";
-    small.blend_into(&mut img.px, img.w, label.0 + 4.0 * s, (label.3 - 8.0 * s) as i32, side, 0x303030, 0.8, 0.0);
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        label.0 + 4.0 * s,
+        (label.3 - 8.0 * s) as i32,
+        side,
+        0x303030,
+        0.8,
+        0.0,
+    );
     // The reel window: dark tinted plastic over the tape packs.
     let tw_r = u(TAPE_WINDOW);
-    img.shape(tw_r, |x, y| sd_rrect(x, y, tw_r, 6.0 * s), |_, _| 0x0c0b0a, 1.0);
+    img.shape(
+        tw_r,
+        |x, y| sd_rrect(x, y, tw_r, 6.0 * s),
+        |_, _| 0x0c0b0a,
+        1.0,
+    );
     let rack = Rack::new(0);
     let (pl, pr) = rack.packs();
     let tape = 0x3b2a1d;
@@ -806,7 +1013,11 @@ fn draw_rack(img: &mut Img, s: f32, c: &Colours, small: &mut TextRenderer, big: 
             |x, y| {
                 // Fine rings in the wound tape.
                 let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() / s;
-                paint::scale(tape, 0.9 + 0.12 * (d * 1.7).sin() * 0.5 + 0.1 * ((d - HUB_R) / (*r - HUB_R)).clamp(0.0, 1.0))
+                paint::scale(
+                    tape,
+                    0.9 + 0.12 * (d * 1.7).sin() * 0.5
+                        + 0.1 * ((d - HUB_R) / (*r - HUB_R)).clamp(0.0, 1.0),
+                )
             },
             1.0,
         );
@@ -830,21 +1041,80 @@ fn draw_rack(img: &mut Img, s: f32, c: &Colours, small: &mut TextRenderer, big: 
     );
     img.shape(
         win,
-        |x, y| sd_rrect(x, y, win, 10.0 * s).max((y - win.1) - (x - win.0) * 0.55 - 26.0 * s).max(-((y - win.1) - (x - win.0) * 0.55 - 10.0 * s)),
+        |x, y| {
+            sd_rrect(x, y, win, 10.0 * s)
+                .max((y - win.1) - (x - win.0) * 0.55 - 26.0 * s)
+                .max(-((y - win.1) - (x - win.0) * 0.55 - 10.0 * s))
+        },
         |_, _| 0xffffff,
         0.022,
     );
     // The counter's housing and its label.
     let cr = u(COUNTER);
-    let housing = (cr.0 - 5.0 * s, cr.1 - 5.0 * s, cr.2 + 5.0 * s, cr.3 + 5.0 * s);
-    img.shape(housing, |x, y| sd_rrect(x, y, housing, 4.0 * s), |_, _| mix(c.metal, 0x000000, 0.7), 1.0);
-    small.blend_into(&mut img.px, img.w, cr.2 + 14.0 * s, (cr.1 + 20.0 * s) as i32, "TAPE", ink, 0.9, 2.0 * s);
-    small.blend_into(&mut img.px, img.w, cr.2 + 14.0 * s, (cr.1 + 40.0 * s) as i32, "COUNTER", mix(ink, c.metal, 0.3), 0.9, 2.0 * s);
-    small.blend_into(&mut img.px, img.w, (PLAY_LAMP.0 - 74.0) * s, ((PLAY_LAMP.1 + 5.0) * s) as i32, "PLAY", ink, 0.9, 2.0 * s);
+    let housing = (
+        cr.0 - 5.0 * s,
+        cr.1 - 5.0 * s,
+        cr.2 + 5.0 * s,
+        cr.3 + 5.0 * s,
+    );
+    img.shape(
+        housing,
+        |x, y| sd_rrect(x, y, housing, 4.0 * s),
+        |_, _| mix(c.metal, 0x000000, 0.7),
+        1.0,
+    );
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        cr.2 + 14.0 * s,
+        (cr.1 + 20.0 * s) as i32,
+        "TAPE",
+        ink,
+        0.9,
+        2.0 * s,
+    );
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        cr.2 + 14.0 * s,
+        (cr.1 + 40.0 * s) as i32,
+        "COUNTER",
+        mix(ink, c.metal, 0.3),
+        0.9,
+        2.0 * s,
+    );
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        (PLAY_LAMP.0 - 74.0) * s,
+        ((PLAY_LAMP.1 + 5.0) * s) as i32,
+        "PLAY",
+        ink,
+        0.9,
+        2.0 * s,
+    );
     let deck = "STEREO CASSETTE DECK  CD-3";
-    small.blend_into(&mut img.px, img.w, 622.0 * s, (590.0 * s) as i32, deck, mix(ink, c.metal, 0.3), 0.9, 2.0 * s);
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        622.0 * s,
+        (590.0 * s) as i32,
+        deck,
+        mix(ink, c.metal, 0.3),
+        0.9,
+        2.0 * s,
+    );
     let nr = "NIRUX";
-    big.blend_into(&mut img.px, img.w, 622.0 * s, (636.0 * s) as i32, nr, mix(ink, c.fg, 0.4), 1.0, 9.0 * s);
+    big.blend_into(
+        &mut img.px,
+        img.w,
+        622.0 * s,
+        (636.0 * s) as i32,
+        nr,
+        mix(ink, c.fg, 0.4),
+        1.0,
+        9.0 * s,
+    );
     // The keys in their rest position (redrawn with the state).
     draw_keys(img, s, c, (0.0, 0.0), false);
 }
@@ -907,13 +1177,28 @@ fn draw_keys(img: &mut Img, s: f32, c: &Colours, offset: (f32, f32), playing: bo
     let total = (KEYS_X.1 - KEYS_X.0) * s;
     let kw = (total - gap * (KEY_COUNT - 1) as f32) / KEY_COUNT as f32;
     // The slot the keys sit in.
-    let slot = (KEYS_X.0 * s - 4.0 * s - ox, KEYS_Y.0 * s - 6.0 * s - oy, KEYS_X.1 * s + 4.0 * s - ox, KEYS_Y.1 * s + 8.0 * s - oy);
-    img.shape(slot, |x, y| sd_rrect(x, y, slot, 4.0 * s), |_, _| mix(c.metal, 0x000000, 0.75), 1.0);
+    let slot = (
+        KEYS_X.0 * s - 4.0 * s - ox,
+        KEYS_Y.0 * s - 6.0 * s - oy,
+        KEYS_X.1 * s + 4.0 * s - ox,
+        KEYS_Y.1 * s + 8.0 * s - oy,
+    );
+    img.shape(
+        slot,
+        |x, y| sd_rrect(x, y, slot, 4.0 * s),
+        |_, _| mix(c.metal, 0x000000, 0.75),
+        1.0,
+    );
     for k in 0..KEY_COUNT {
         let down = playing && k == PLAY_KEY;
         let x0 = KEYS_X.0 * s + k as f32 * (kw + gap) - ox;
         let drop = if down { 5.0 * s } else { 0.0 };
-        let r = (x0, KEYS_Y.0 * s + drop - oy, x0 + kw, KEYS_Y.1 * s + drop * 0.4 - oy);
+        let r = (
+            x0,
+            KEYS_Y.0 * s + drop - oy,
+            x0 + kw,
+            KEYS_Y.1 * s + drop * 0.4 - oy,
+        );
         let top = if down {
             mix(c.metal, 0xffffff, 0.12)
         } else {
@@ -927,7 +1212,11 @@ fn draw_keys(img: &mut Img, s: f32, c: &Colours, offset: (f32, f32), playing: bo
         );
         // The key's symbol.
         let (cx, cy) = ((r.0 + r.2) / 2.0, (r.1 + r.3) / 2.0 - 2.0 * s);
-        let sym = if k == 5 { 0xb2342a } else { mix(top, 0x000000, 0.72) };
+        let sym = if k == 5 {
+            0xb2342a
+        } else {
+            mix(top, 0x000000, 0.72)
+        };
         let z = 11.0 * s;
         let tri = |img: &mut Img, cx: f32, dir: f32| {
             img.shape(
@@ -958,12 +1247,22 @@ fn draw_keys(img: &mut Img, s: f32, c: &Colours, offset: (f32, f32), playing: bo
             }
             4 => {
                 for dx in [-z * 0.32, z * 0.32] {
-                    let q = (cx + dx - z * 0.14, cy - z * 0.55, cx + dx + z * 0.14, cy + z * 0.55);
+                    let q = (
+                        cx + dx - z * 0.14,
+                        cy - z * 0.55,
+                        cx + dx + z * 0.14,
+                        cy + z * 0.55,
+                    );
                     img.shape(q, |x, y| sd_rrect(x, y, q, 0.4 * s), |_, _| sym, 1.0);
                 }
             }
             _ => {
-                img.shape((cx - z, cy - z, cx + z, cy + z), |x, y| sd_circle(x, y, cx, cy, z * 0.5), |_, _| sym, 1.0);
+                img.shape(
+                    (cx - z, cy - z, cx + z, cy + z),
+                    |x, y| sd_circle(x, y, cx, cy, z * 0.5),
+                    |_, _| sym,
+                    1.0,
+                );
             }
         }
     }
@@ -975,7 +1274,12 @@ fn meter(base: &Img, s: f32, c: &Colours, i: usize, font: &mut TextRenderer) -> 
     let face_u = (m.0 + BEZEL, m.1 + BEZEL, m.2 - BEZEL, m.3 - BEZEL);
     let x0 = (face_u.0 * s).floor() as i32;
     let y0 = (face_u.1 * s).floor() as i32;
-    let rect = (x0, y0, (face_u.2 * s).ceil() as i32 - x0, (face_u.3 * s).ceil() as i32 - y0);
+    let rect = (
+        x0,
+        y0,
+        (face_u.2 * s).ceil() as i32 - x0,
+        (face_u.3 * s).ceil() as i32 - y0,
+    );
     let (fw, fh) = (rect.2, rect.3);
     let cx = (face_u.0 + face_u.2) / 2.0 * s - x0 as f32;
     let pivot_local = (cx, (face_u.3 + PIVOT_DROP) * s - y0 as f32);
@@ -986,7 +1290,11 @@ fn meter(base: &Img, s: f32, c: &Colours, i: usize, font: &mut TextRenderer) -> 
             let dx = (x as f32 - cx) / (fw as f32 * 0.62);
             let dy = (y as f32 - fh as f32 * 0.78) / (fh as f32 * 0.95);
             let k = (1.0 - (dx * dx + dy * dy)).clamp(0.0, 1.0);
-            let lit = mix(mix(c.lamp, c.bg, 0.42), mix(c.lamp, 0xffffff, 0.12), smooth(k));
+            let lit = mix(
+                mix(c.lamp, c.bg, 0.42),
+                mix(c.lamp, 0xffffff, 0.12),
+                smooth(k),
+            );
             face.px[(y * fw + x) as usize] = lit;
         }
     }
@@ -1003,8 +1311,10 @@ fn meter(base: &Img, s: f32, c: &Colours, i: usize, font: &mut TextRenderer) -> 
     // Arc: thin black line from -20 to 0, thick red from 0 to +3.
     let steps = 220;
     for k in 0..steps {
-        let f0 = levels::scale_at(-20.0) + (1.0 - levels::scale_at(-20.0)) * k as f32 / steps as f32;
-        let f1 = levels::scale_at(-20.0) + (1.0 - levels::scale_at(-20.0)) * (k + 1) as f32 / steps as f32;
+        let f0 =
+            levels::scale_at(-20.0) + (1.0 - levels::scale_at(-20.0)) * k as f32 / steps as f32;
+        let f1 = levels::scale_at(-20.0)
+            + (1.0 - levels::scale_at(-20.0)) * (k + 1) as f32 / steps as f32;
         let (red_zone, w, r) = if f0 >= zero - 1e-4 {
             (true, 5.0 * s, arc_r + 3.0 * s)
         } else {
@@ -1012,7 +1322,12 @@ fn meter(base: &Img, s: f32, c: &Colours, i: usize, font: &mut TextRenderer) -> 
         };
         let (a, b) = (at(f0, r), at(f1, r));
         face.shape(
-            (a.0.min(b.0) - w, a.1.min(b.1) - w, a.0.max(b.0) + w, a.1.max(b.1) + w),
+            (
+                a.0.min(b.0) - w,
+                a.1.min(b.1) - w,
+                a.0.max(b.0) + w,
+                a.1.max(b.1) + w,
+            ),
             |x, y| sd_segment(x, y, a, b, w),
             |_, _| if red_zone { red } else { print },
             1.0,
@@ -1038,23 +1353,48 @@ fn meter(base: &Img, s: f32, c: &Colours, i: usize, font: &mut TextRenderer) -> 
         let (a, b) = (at(f, arc_r - 2.0 * s), at(f, arc_r + 14.0 * s));
         let w = if vu == 0.0 { 2.6 * s } else { 1.8 * s };
         face.shape(
-            (a.0.min(b.0) - w, a.1.min(b.1) - w, a.0.max(b.0) + w, a.1.max(b.1) + w),
+            (
+                a.0.min(b.0) - w,
+                a.1.min(b.1) - w,
+                a.0.max(b.0) + w,
+                a.1.max(b.1) + w,
+            ),
             |x, y| sd_segment(x, y, a, b, w),
             |_, _| colour,
             1.0,
         );
         let (tx, ty) = at(f, arc_r + 32.0 * s);
-        let sign = if vu > 0.0 { "+" } else if vu < 0.0 { "-" } else { "" };
+        let sign = if vu > 0.0 {
+            "+"
+        } else if vu < 0.0 {
+            "-"
+        } else {
+            ""
+        };
         let shown = format!("{sign}{text}");
         let tw2 = f32::from(figures.width(&shown));
-        figures.blend_into(&mut face.px, fw, tx - tw2 / 2.0, (ty + 6.0 * s) as i32, &shown, colour, 0.92, 0.0);
+        figures.blend_into(
+            &mut face.px,
+            fw,
+            tx - tw2 / 2.0,
+            (ty + 6.0 * s) as i32,
+            &shown,
+            colour,
+            0.92,
+            0.0,
+        );
     }
     // Minor ticks between -20 and -10.
     for vu in [-15.0f32, -12.0] {
         let f = levels::scale_at(vu);
         let (a, b) = (at(f, arc_r - 1.0 * s), at(f, arc_r + 8.0 * s));
         face.shape(
-            (a.0.min(b.0) - 2.0, a.1.min(b.1) - 2.0, a.0.max(b.0) + 2.0, a.1.max(b.1) + 2.0),
+            (
+                a.0.min(b.0) - 2.0,
+                a.1.min(b.1) - 2.0,
+                a.0.max(b.0) + 2.0,
+                a.1.max(b.1) + 2.0,
+            ),
             |x, y| sd_segment(x, y, a, b, 1.2 * s),
             |_, _| print,
             1.0,
@@ -1067,7 +1407,12 @@ fn meter(base: &Img, s: f32, c: &Colours, i: usize, font: &mut TextRenderer) -> 
         let f = f.max(levels::scale_at(-20.0));
         let (a, b) = (at(f, pr), at(f, pr + 6.0 * s));
         face.shape(
-            (a.0.min(b.0) - 2.0, a.1.min(b.1) - 2.0, a.0.max(b.0) + 2.0, a.1.max(b.1) + 2.0),
+            (
+                a.0.min(b.0) - 2.0,
+                a.1.min(b.1) - 2.0,
+                a.0.max(b.0) + 2.0,
+                a.1.max(b.1) + 2.0,
+            ),
             |x, y| sd_segment(x, y, a, b, 1.0 * s),
             |_, _| mix(print, c.lamp, 0.35),
             1.0,
@@ -1075,11 +1420,29 @@ fn meter(base: &Img, s: f32, c: &Colours, i: usize, font: &mut TextRenderer) -> 
     }
     let mut vu_font = font.at_size((40.0 * s).max(9.0));
     let vw = vu_font.spaced_width("VU", 3.0 * s);
-    vu_font.blend_into(&mut face.px, fw, px - vw / 2.0, (fh as f32 * 0.74) as i32, "VU", print, 0.9, 3.0 * s);
+    vu_font.blend_into(
+        &mut face.px,
+        fw,
+        px - vw / 2.0,
+        (fh as f32 * 0.74) as i32,
+        "VU",
+        print,
+        0.9,
+        3.0 * s,
+    );
     let name = if i == 0 { "LEFT" } else { "RIGHT" };
     let mut small = font.at_size((13.0 * s).max(6.0));
     let nw = small.spaced_width(name, 3.0 * s);
-    small.blend_into(&mut face.px, fw, px - nw / 2.0, (fh as f32 * 0.86) as i32, name, mix(print, c.lamp, 0.25), 0.9, 3.0 * s);
+    small.blend_into(
+        &mut face.px,
+        fw,
+        px - nw / 2.0,
+        (fh as f32 * 0.86) as i32,
+        name,
+        mix(print, c.lamp, 0.25),
+        0.9,
+        3.0 * s,
+    );
     // In front: the pivot's cover and the glass's glare, and the rounded
     // corners show the bezel.
     let mut over = Img::new(fw, fh, 0);
@@ -1103,7 +1466,15 @@ fn meter(base: &Img, s: f32, c: &Colours, i: usize, font: &mut TextRenderer) -> 
             let mut col = 0xffffff;
             let mut a = a_glare;
             if a_cover > 0.0 {
-                col = mix(col, cover, if a > 0.0 { a_cover / (a_cover + a) } else { 1.0 });
+                col = mix(
+                    col,
+                    cover,
+                    if a > 0.0 {
+                        a_cover / (a_cover + a)
+                    } else {
+                        1.0
+                    },
+                );
                 a = a + a_cover * (1.0 - a);
             }
             if a_corner > 0.0 {
@@ -1135,7 +1506,16 @@ fn digit_strip(s: f32, c: &Colours, font: &mut TextRenderer) -> Img {
         img.fill(r, |_, _| wheel);
         let t = format!("{}", k % 10);
         let w = f32::from(font.width(&t));
-        font.blend_into(&mut img.px, cw, (cw as f32 - w) / 2.0, k * ch + (ch as f32 * 0.78) as i32, &t, figure, 1.0, 0.0);
+        font.blend_into(
+            &mut img.px,
+            cw,
+            (cw as f32 - w) / 2.0,
+            k * ch + (ch as f32 * 0.78) as i32,
+            &t,
+            figure,
+            1.0,
+            0.0,
+        );
     }
     img
 }
@@ -1145,9 +1525,12 @@ mod tests {
     use super::*;
 
     fn font() -> Option<TextRenderer> {
-        let path = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf"]
-            .into_iter()
-            .find(|p| std::path::Path::new(p).exists())?;
+        let path = [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+            "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+        ]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())?;
         TextRenderer::new(path, 16.0, &x11rb::protocol::xproto::Setup::default()).ok()
     }
 
@@ -1249,7 +1632,10 @@ mod tests {
         scene.update(&b);
         // The needle darkens the face where it lies.
         let (pivot, tip) = scene.needle_tip(0, 2000);
-        let mid = (pivot.0 + (tip.0 - pivot.0) * 0.6, pivot.1 + (tip.1 - pivot.1) * 0.6);
+        let mid = (
+            pivot.0 + (tip.0 - pivot.0) * 0.6,
+            pivot.1 + (tip.1 - pivot.1) * 0.6,
+        );
         let p = scene.picture().unwrap().get(mid.0 as i32, mid.1 as i32);
         assert!(paint::luma(p) < 160.0, "{p:06x}");
     }
@@ -1265,19 +1651,30 @@ mod tests {
         let Some(font) = font() else {
             return;
         };
-        let s: f32 = std::env::var("HIFI_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+        let s: f32 = std::env::var("HIFI_SCALE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1.0);
         for (name, pal) in super::super::scene_palettes() {
             let mut scene = Scene::new(s, Colours::new(&pal, 0xd7b36a), &font);
             let mut rack = Rack::new(7);
             let mut look = rack.step(&Facts::default(), "", 0.0).0;
             scene.update(&look);
             let dir = std::path::PathBuf::from(&dir);
-            std::fs::write(dir.join(format!("hifi-{name}-rest.ppm")), scene.picture().unwrap().ppm()).unwrap();
+            std::fs::write(
+                dir.join(format!("hifi-{name}-rest.ppm")),
+                scene.picture().unwrap().ppm(),
+            )
+            .unwrap();
             for _ in 0..40 {
                 look = rack.step(&playing(0.17), "NIRUX - Ginnungagap", 0.016).0;
             }
             scene.update(&look);
-            std::fs::write(dir.join(format!("hifi-{name}-play.ppm")), scene.picture().unwrap().ppm()).unwrap();
+            std::fs::write(
+                dir.join(format!("hifi-{name}-play.ppm")),
+                scene.picture().unwrap().ppm(),
+            )
+            .unwrap();
         }
     }
 }

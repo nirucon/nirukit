@@ -32,13 +32,17 @@ pub struct Upcoming {
 fn config_dir() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"))
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
+        })
 }
 
 fn cache_dir() -> PathBuf {
     std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache"))
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache")
+        })
         .join("nirubar")
         .join("calendar")
 }
@@ -71,7 +75,13 @@ fn cache_files(config: &Path, cache: &Path) -> Vec<PathBuf> {
             .unwrap_or_else(|| format!("calendar {}", i + 1));
         let safe: String = name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
             .take(24)
             .collect();
         out.push(cache.join(format!("{}-{safe}.json", out.len())));
@@ -89,7 +99,12 @@ struct Cache {
 /// The next timed event starting at or after `now` (UTC seconds), from the
 /// cached calendars. All-day events are left out.
 pub fn next(now: i64) -> Option<Upcoming> {
-    next_in(&config_dir().join("nirubar").join("calendars.toml"), &cache_dir(), now, &mut tz::Zones::system())
+    next_in(
+        &config_dir().join("nirubar").join("calendars.toml"),
+        &cache_dir(),
+        now,
+        &mut tz::Zones::system(),
+    )
 }
 
 fn next_in(config: &Path, cache: &Path, now: i64, zones: &mut tz::Zones) -> Option<Upcoming> {
@@ -141,15 +156,25 @@ mod tests {
         let ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Standup\r\nDTSTART:20261210T090000Z\r\nDTEND:20261210T091500Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b\r\nSUMMARY:Holiday\r\nDTSTART;VALUE=DATE:20261210\r\nDTEND;VALUE=DATE:20261211\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         let events = ics::parse(ics);
         let morning = 1_796_893_200; // 2026-12-10 08:20 UTC
-        let json = |evs: &[ics::Event]| serde_json::json!({"schema": 1, "fetched": morning, "key": "x", "events": evs}).to_string();
+        let json = |evs: &[ics::Event]| {
+            serde_json::json!({"schema": 1, "fetched": morning, "key": "x", "events": evs})
+                .to_string()
+        };
         std::fs::write(cache.join("0-work.json"), json(&events)).unwrap();
-        let home = ics::parse(&ics.replace("Standup", "Dentist").replace("RRULE:FREQ=DAILY\r\n", "").replace("20261210T09", "20261211T07"));
+        let home = ics::parse(
+            &ics.replace("Standup", "Dentist")
+                .replace("RRULE:FREQ=DAILY\r\n", "")
+                .replace("20261210T09", "20261211T07"),
+        );
         std::fs::write(cache.join("1-home-stuff.json"), json(&home)).unwrap();
         let mut zones = tz::Zones::pinned(tz::Zone::utc());
         // Before the first meeting of 2026-12-10 the standup is next.
         let n = next_in(&config, &cache, morning, &mut zones).unwrap();
         assert_eq!(n.title, "Standup");
-        assert_eq!(n.start.format("%Y-%m-%d %H:%M").to_string(), "2026-12-10 09:00");
+        assert_eq!(
+            n.start.format("%Y-%m-%d %H:%M").to_string(),
+            "2026-12-10 09:00"
+        );
         // After it, the dentist at 07:00 the next day beats the next standup.
         let later = morning + 3 * 3600;
         let n = next_in(&config, &cache, later, &mut zones).unwrap();

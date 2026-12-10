@@ -303,7 +303,13 @@ pub fn clip(r: Rect, w: i32, h: i32) -> Rect {
 
 /// Put the rectangles `rects` of `img` on the surface's backing pixmap,
 /// the picture's top left at `(x, y)`. Returns the screen rectangles put.
-pub fn put<S: Surface>(s: &S, x: i32, y: i32, img: &Img, rects: &[Rect]) -> super::Result<Vec<Rect>> {
+pub fn put<S: Surface>(
+    s: &S,
+    x: i32,
+    y: i32,
+    img: &Img,
+    rects: &[Rect],
+) -> super::Result<Vec<Rect>> {
     let c = s.conn();
     let big_endian = c.setup().image_byte_order == ImageOrder::MSB_FIRST;
     let mut drawn = Vec::new();

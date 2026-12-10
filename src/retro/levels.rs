@@ -107,7 +107,8 @@ impl History {
                 } else {
                     1.0
                 };
-                let lerp = |a: [f32; 2], b: [f32; 2]| [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+                let lerp =
+                    |a: [f32; 2], b: [f32; 2]| [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
                 // Peaks are not smoothed away: the louder of the two.
                 let peak = [
                     earlier.peak[0].max(later.peak[0]),
@@ -199,7 +200,11 @@ impl Reader {
                         Err(_) => break,
                     };
                     let ch = |v: &[f32], c: usize| -> f32 {
-                        v.get(c).or_else(|| v.first()).copied().unwrap_or(0.0).clamp(0.0, 1.0)
+                        v.get(c)
+                            .or_else(|| v.first())
+                            .copied()
+                            .unwrap_or(0.0)
+                            .clamp(0.0, 1.0)
                     };
                     let quiet_frame = frame.silent;
                     let captured = if quiet_frame { 0 } else { frame.captured_ns };
@@ -221,7 +226,10 @@ impl Reader {
                         h.push(timed);
                     }
                     si.store(quiet_frame, Ordering::Release);
-                    if !quiet_frame && q.swap(false, Ordering::AcqRel) && !sg.swap(true, Ordering::AcqRel) {
+                    if !quiet_frame
+                        && q.swap(false, Ordering::AcqRel)
+                        && !sg.swap(true, Ordering::AcqRel)
+                    {
                         if let Some(w) = wake.as_mut() {
                             let _ = w.write(&[1]);
                         }
@@ -314,10 +322,7 @@ impl Levels {
             }
         }
         if self.reader.is_none() && Instant::now() >= self.retry && Self::available() {
-            let writer = self
-                .wake
-                .as_ref()
-                .and_then(|(_, w)| w.try_clone().ok());
+            let writer = self.wake.as_ref().and_then(|(_, w)| w.try_clone().ok());
             self.reader = Reader::start(writer);
             self.retry = Instant::now() + Duration::from_secs(2);
         }
@@ -435,7 +440,8 @@ impl Needle {
         let mut left = dt.clamp(0.0, 0.25);
         while left > 0.0 {
             let h = left.min(Self::SUB);
-            let a = Self::OMEGA * Self::OMEGA * (target - self.x) - 2.0 * Self::ZETA * Self::OMEGA * self.v;
+            let a = Self::OMEGA * Self::OMEGA * (target - self.x)
+                - 2.0 * Self::ZETA * Self::OMEGA * self.v;
             self.v += a * h;
             self.x += self.v * h;
             // The pins: a soft bounce.

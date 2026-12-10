@@ -139,9 +139,17 @@ pub struct Facts {
 pub fn date_text(weekday: u32, day: u32, month: u32, swedish: bool) -> String {
     let days_en = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
     let days_sv = ["MÅN", "TIS", "ONS", "TOR", "FRE", "LÖR", "SÖN"];
-    let months_en = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-    let months_sv = ["JAN", "FEB", "MAR", "APR", "MAJ", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEC"];
-    let (d, m) = if swedish { (days_sv, months_sv) } else { (days_en, months_en) };
+    let months_en = [
+        "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+    ];
+    let months_sv = [
+        "JAN", "FEB", "MAR", "APR", "MAJ", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEC",
+    ];
+    let (d, m) = if swedish {
+        (days_sv, months_sv)
+    } else {
+        (days_en, months_en)
+    };
     format!(
         "{} {} {}",
         d[(weekday as usize).min(6)],
@@ -187,7 +195,10 @@ pub fn lines(f: &Facts) -> Vec<String> {
         s.push_str(&fit(value, COLS - VALUE));
         s
     };
-    out.push(row(if sv { "BORTA SEDAN" } else { "AWAY SINCE" }, &f.away_since));
+    out.push(row(
+        if sv { "BORTA SEDAN" } else { "AWAY SINCE" },
+        &f.away_since,
+    ));
     let playing = match &f.playing {
         Playing::Nothing => "-".to_string(),
         Playing::Track(t) if f.details && !t.trim().is_empty() => t.clone(),
@@ -323,7 +334,9 @@ impl Board {
             let mut started = false;
             // The cascade starts at the row's first changed flap.
             let first = (0..COLS)
-                .find(|&c| self.target[r * COLS + c] != self.index(chars.get(c).copied().unwrap_or(' ')))
+                .find(|&c| {
+                    self.target[r * COLS + c] != self.index(chars.get(c).copied().unwrap_or(' '))
+                })
                 .unwrap_or(0);
             for c in 0..COLS {
                 let want = self.index(chars.get(c).copied().unwrap_or(' '));
@@ -345,8 +358,10 @@ impl Board {
                         seq.push(((usize::from(want) + n - 1 - k) % n) as u8);
                     }
                     seq.push(want);
-                    let jitter = paint::hash01((i as u32).wrapping_mul(97) ^ (t * 10.0) as u32) * 0.022;
-                    let start = t + row_start as f32 * ROW_DELAY + (c - first) as f32 * COL_DELAY + jitter;
+                    let jitter =
+                        paint::hash01((i as u32).wrapping_mul(97) ^ (t * 10.0) as u32) * 0.022;
+                    let start =
+                        t + row_start as f32 * ROW_DELAY + (c - first) as f32 * COL_DELAY + jitter;
                     self.runs[i] = (seq, start);
                     started = true;
                 }
@@ -387,7 +402,11 @@ impl Board {
                 Flap {
                     from,
                     to,
-                    phase: if from == to { 0 } else { ((p * 16.0) as u8).min(15) },
+                    phase: if from == to {
+                        0
+                    } else {
+                        ((p * 16.0) as u8).min(15)
+                    },
                 }
             })
             .collect();
@@ -454,7 +473,10 @@ impl Scene {
         let s = s.max(0.05);
         let w = (UW * s).ceil() as i32;
         let h = (UH * s).ceil() as i32;
-        let cell = ((CW * s).round().max(4.0) as i32, (CH * s).round().max(6.0) as i32);
+        let cell = (
+            (CW * s).round().max(4.0) as i32,
+            (CH * s).round().max(6.0) as i32,
+        );
         let mut base = Img::new(w, h, colours.bg);
         draw_housing(&mut base, s, &colours, font);
         let card = card(cell, s, &colours);
@@ -522,7 +544,12 @@ impl Scene {
                 self.colours.label
             };
             let px = self.flap_pixels(f, colour);
-            let r = (x, y, self.cell.0, self.cell.1 + (3.0 * self.s).ceil() as i32);
+            let r = (
+                x,
+                y,
+                self.cell.0,
+                self.cell.1 + (3.0 * self.s).ceil() as i32,
+            );
             // The flap's shadow below it is part of its rectangle.
             let mut tile = Img {
                 w: r.2,
@@ -713,8 +740,19 @@ fn draw_housing(img: &mut Img, s: f32, c: &Colours, font: &TextRenderer) {
     let w = img.w as f32;
     let h = img.h as f32;
     let outer = (2.0 * s, 2.0 * s, w - 2.0 * s, h - 2.0 * s);
-    img.glow(outer, |x, y| sd_rrect(x, y, outer, 12.0 * s), 0x000000, 0.7, 10.0 * s);
-    img.shape(outer, |x, y| sd_rrect(x, y, outer, 12.0 * s), |_, y| paint::scale(c.housing, 1.15 - y / h * 0.3), 1.0);
+    img.glow(
+        outer,
+        |x, y| sd_rrect(x, y, outer, 12.0 * s),
+        0x000000,
+        0.7,
+        10.0 * s,
+    );
+    img.shape(
+        outer,
+        |x, y| sd_rrect(x, y, outer, 12.0 * s),
+        |_, y| paint::scale(c.housing, 1.15 - y / h * 0.3),
+        1.0,
+    );
     let rim = mix(c.housing, 0xffffff, 0.1);
     img.shape(
         outer,
@@ -722,7 +760,12 @@ fn draw_housing(img: &mut Img, s: f32, c: &Colours, font: &TextRenderer) {
         |_, _| rim,
         0.8,
     );
-    for (sx, sy) in [(12.0, 12.0), (w / s - 12.0, 12.0), (12.0, h / s - 12.0), (w / s - 12.0, h / s - 12.0)] {
+    for (sx, sy) in [
+        (12.0, 12.0),
+        (w / s - 12.0, 12.0),
+        (12.0, h / s - 12.0),
+        (w / s - 12.0, h / s - 12.0),
+    ] {
         let (cx, cy) = (sx * s, sy * s);
         img.shape(
             (cx - 5.0 * s, cy - 5.0 * s, cx + 5.0 * s, cy + 5.0 * s),
@@ -735,18 +778,42 @@ fn draw_housing(img: &mut Img, s: f32, c: &Colours, font: &TextRenderer) {
     let mut small = font.at_size((11.0 * s).max(6.0));
     let plate = "NIRUX  INFORMATION";
     let pw = small.spaced_width(plate, 2.5 * s);
-    small.blend_into(&mut img.px, img.w, w / 2.0 - pw / 2.0, (21.0 * s) as i32, plate, mix(c.housing, 0xffffff, 0.35), 0.9, 2.5 * s);
+    small.blend_into(
+        &mut img.px,
+        img.w,
+        w / 2.0 - pw / 2.0,
+        (21.0 * s) as i32,
+        plate,
+        mix(c.housing, 0xffffff, 0.35),
+        0.9,
+        2.5 * s,
+    );
     // Rails behind each row.
     for row in 0..ROWS {
         let gap = if row >= 4 { QUOTE_GAP } else { 0.0 };
         let y = (TOP + row as f32 * (CH + GY) + gap + CH / 2.0) * s;
-        let r = ((MARGIN - 8.0) * s, y - 1.2 * s, w - (MARGIN - 8.0) * s, y + 1.2 * s);
-        img.shape(r, |x, yy| sd_rrect(x, yy, r, 1.0), |_, _| mix(c.housing, 0x000000, 0.6), 1.0);
+        let r = (
+            (MARGIN - 8.0) * s,
+            y - 1.2 * s,
+            w - (MARGIN - 8.0) * s,
+            y + 1.2 * s,
+        );
+        img.shape(
+            r,
+            |x, yy| sd_rrect(x, yy, r, 1.0),
+            |_, _| mix(c.housing, 0x000000, 0.6),
+            1.0,
+        );
     }
     // A thin line between the information and the quote.
     let y = (TOP + 4.0 * (CH + GY) - GY / 2.0 + QUOTE_GAP / 2.0) * s;
     let r = (MARGIN * s, y - 0.6 * s, w - MARGIN * s, y + 0.6 * s);
-    img.shape(r, |x, yy| sd_rrect(x, yy, r, 0.5), |_, _| mix(c.housing, 0xffffff, 0.12), 1.0);
+    img.shape(
+        r,
+        |x, yy| sd_rrect(x, yy, r, 0.5),
+        |_, _| mix(c.housing, 0xffffff, 0.12),
+        1.0,
+    );
 }
 
 #[cfg(test)]
@@ -755,15 +822,21 @@ mod tests {
     use crate::retro::quotes::Quote;
 
     fn font() -> Option<TextRenderer> {
-        let path = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf"]
-            .into_iter()
-            .find(|p| std::path::Path::new(p).exists())?;
+        let path = [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+            "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+        ]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())?;
         TextRenderer::new(path, 16.0, &x11rb::protocol::xproto::Setup::default()).ok()
     }
 
     fn quote() -> Quote {
         Quote {
-            lines: vec!["Cattle die, kinsmen die,".into(), "you yourself will also die.".into()],
+            lines: vec![
+                "Cattle die, kinsmen die,".into(),
+                "you yourself will also die.".into(),
+            ],
             attribution: vec!["— Hávamál 77".into()],
         }
     }
@@ -854,13 +927,18 @@ mod tests {
         assert!(b.set(&lines(&next), 10.0, false));
         let (flaps, moving) = b.look(10.05);
         assert!(moving);
-        let busy: Vec<usize> = (0..COLS * ROWS).filter(|&i| flaps[i].from != flaps[i].to).collect();
+        let busy: Vec<usize> = (0..COLS * ROWS)
+            .filter(|&i| flaps[i].from != flaps[i].to)
+            .collect();
         assert!(busy.iter().all(|&i| i < COLS), "{busy:?}");
         let end = b.settles();
         assert!(end > 10.0 && end < 11.5, "{end}");
         let (flaps, moving) = b.look(end + 0.01);
         assert!(!moving);
-        let shown: String = flaps[..COLS].iter().map(|f| DRUM.chars().nth(usize::from(f.to)).unwrap()).collect();
+        let shown: String = flaps[..COLS]
+            .iter()
+            .map(|f| DRUM.chars().nth(usize::from(f.to)).unwrap())
+            .collect();
         assert!(shown.ends_with("14:08"));
         // Same text: nothing to do.
         assert!(!b.set(&lines(&next), 20.0, false));
@@ -871,7 +949,11 @@ mod tests {
         let Some(font) = font() else {
             return;
         };
-        let mut scene = Scene::new(0.6, Colours::new(&super::super::palette::Palette::default(), 0xd7b36a), &font);
+        let mut scene = Scene::new(
+            0.6,
+            Colours::new(&super::super::palette::Palette::default(), 0xd7b36a),
+            &font,
+        );
         let mut b = Board::new();
         b.set(&lines(&facts()), 0.0, true);
         let (flaps, _) = b.look(0.0);
@@ -896,7 +978,10 @@ mod tests {
         let Some(font) = font() else {
             return;
         };
-        let s: f32 = std::env::var("BOARD_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+        let s: f32 = std::env::var("BOARD_SCALE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1.0);
         let dir = std::path::PathBuf::from(dir);
         for (name, pal) in super::super::scene_palettes() {
             let mut scene = Scene::new(s, Colours::new(&pal, 0xd7b36a), &font);
@@ -904,18 +989,28 @@ mod tests {
             b.set(&lines(&facts()), 0.0, true);
             let (flaps, _) = b.look(0.0);
             scene.update(&flaps, false);
-            std::fs::write(dir.join(format!("board-{name}-rest.ppm")), scene.picture().unwrap().ppm()).unwrap();
+            std::fs::write(
+                dir.join(format!("board-{name}-rest.ppm")),
+                scene.picture().unwrap().ppm(),
+            )
+            .unwrap();
             let mut next = facts();
             next.clock = "14:08".into();
             next.quote = Some(Quote {
-                lines: vec!["The unwise man is awake all night, and ponders everything over".into()],
+                lines: vec![
+                    "The unwise man is awake all night, and ponders everything over".into(),
+                ],
                 attribution: vec!["— Hávamál 23".into()],
             });
             b.set(&lines(&next), 1.0, false);
             for (k, t) in [1.3f32, 1.6, 2.0].iter().enumerate() {
                 let (flaps, _) = b.look(*t);
                 scene.update(&flaps, false);
-                std::fs::write(dir.join(format!("board-{name}-flip{k}.ppm")), scene.picture().unwrap().ppm()).unwrap();
+                std::fs::write(
+                    dir.join(format!("board-{name}-flip{k}.ppm")),
+                    scene.picture().unwrap().ppm(),
+                )
+                .unwrap();
             }
         }
     }
