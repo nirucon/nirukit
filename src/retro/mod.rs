@@ -13,18 +13,34 @@
 //!   [`reason`] names why a lock started.
 //! - [`palette`]: the screen palette.
 //! - [`text`]: the X11 text renderer (glyph masks blended on upload).
+//! - [`paint`]: a small antialiased rasteriser and the upload of changed
+//!   rectangles, for the drawn scenes:
+//! - [`hifi`]: a 1970s hi-fi rack with VU meters and a cassette deck, fed
+//!   by [`levels`] (NIRUAUVI's left and right levels, meter ballistics);
+//! - [`board`]: a split-flap board (away time, music, the next calendar
+//!   event from [`agenda`], a quote);
+//! - [`noir`]: a 1940s film noir frame (rain on the window, blind shadows,
+//!   grain, a typewritten quote), with [`sounds`] for its rain loop and the
+//!   board's flaps.
 //!
 //! The 8x8 pixel font is [`crate::pixfont`], outside this feature.
 //!
 //! Drawing goes to a backing pixmap through the [`Surface`] trait, which each
 //! program implements for its own full-screen window.
+pub mod agenda;
 pub mod audio;
+pub mod board;
 pub mod cava;
+pub mod hifi;
+pub mod levels;
 pub mod music;
+pub mod noir;
+pub mod paint;
 pub mod palette;
 pub mod quotes;
 pub mod reason;
 pub mod sid;
+pub mod sounds;
 pub mod text;
 pub mod visual;
 
@@ -71,3 +87,32 @@ from_display!(
 );
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// Three theme palettes for scene previews and tests: Niru Noir, Nord and
+/// Carl Larsson (a light theme).
+#[cfg(test)]
+pub(crate) fn scene_palettes() -> Vec<(&'static str, palette::Palette)> {
+    vec![
+        ("noir", palette::Palette::default()),
+        (
+            "nord",
+            palette::Palette {
+                background: 0x000000,
+                foreground: 0xeceff4,
+                muted: 0x9aa5b1,
+                border: 0x3b4252,
+                focus: 0x88c0d0,
+            },
+        ),
+        (
+            "larsson",
+            palette::Palette {
+                background: 0xf3ead8,
+                foreground: 0x3a3226,
+                muted: 0x7a6a55,
+                border: 0xd8c9a8,
+                focus: 0xb5452b,
+            },
+        ),
+    ]
+}

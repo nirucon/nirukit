@@ -16,6 +16,11 @@ toml = { version = "0.8", optional = true }
 # The retro spectrum's NIRUAUVI source: the frame client only (no FFT, no
 # libpulse; the service is the niruauvi program).
 niruauvi-core = { git = "https://github.com/nirucon/niruauvi", tag = "v0.1.0", default-features = false, optional = true }
+# The board's next calendar event: NIRUBAR's cached events and its
+# recurrence rules (src/retro/agenda/).
+chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
 
 [features]
 # The TOML parser for the theme files. An app with no other use for one can
@@ -25,4 +30,4 @@ default = ["toml"]
 toml = ["dep:toml"]
 # The retro screen parts of NIRULOCK and NIRUSCREENSAVER (src/retro/); the
 # quote files are TOML, so it brings the toml feature.
-retro = ["toml", "x11rb/dpms", "dep:niruauvi-core"]
+retro = ["toml", "x11rb/dpms", "dep:niruauvi-core", "dep:chrono", "dep:serde", "dep:serde_json"]
