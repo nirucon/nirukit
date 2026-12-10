@@ -601,10 +601,19 @@ impl Trace {
             .mode(0o600)
             .open(path)
             .ok()?;
-        Some(Self {
-            out: io::BufWriter::new(file),
-            start: Instant::now(),
-        })
+        let start = Instant::now();
+        let mut out = io::BufWriter::new(file);
+        // CLOCK_MONOTONIC at `start` (what `Instant` reads on Linux), so a
+        // trace can be lined up with an audio test signal's onsets.
+        let mut ts = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: clock_gettime writes the timespec it is given.
+        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+        let ns = ts.tv_sec as i128 * 1_000_000_000 + ts.tv_nsec as i128;
+        let _ = writeln!(out, "# monotonic_ns {ns}");
+        Some(Self { out, start })
     }
 
     fn frame(&mut self, now: Instant, state: char, seq: u64, age: Option<Duration>, shown: &[f32]) {
