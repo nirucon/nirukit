@@ -85,11 +85,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "niruauvi-core"
+version = "0.1.0"
+source = "git+https://github.com/nirucon/niruauvi?tag=v0.1.0#7d2a5411291954f3062ab73c76a3a88a4f6e1329"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "nirukit"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "ab_glyph",
  "libc",
+ "niruauvi-core",
  "toml",
  "x11rb",
 ]

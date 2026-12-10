@@ -1,6 +1,6 @@
 [package]
 name = "nirukit"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 rust-version = "1.85"
 description = "The shared X11 toolkit of the NIRUX GUI apps"
@@ -13,6 +13,9 @@ x11rb = { version = "0.13", features = ["shm", "randr", "shape"] }
 ab_glyph = "0.2"
 libc = "0.2"
 toml = { version = "0.8", optional = true }
+# The retro spectrum's NIRUAUVI source: the frame client only (no FFT, no
+# libpulse; the service is the niruauvi program).
+niruauvi-core = { git = "https://github.com/nirucon/niruauvi", tag = "v0.1.0", default-features = false, optional = true }
 
 [features]
 # The TOML parser for the theme files. An app with no other use for one can
@@ -22,4 +25,4 @@ default = ["toml"]
 toml = ["dep:toml"]
 # The retro screen parts of NIRULOCK and NIRUSCREENSAVER (src/retro/); the
 # quote files are TOML, so it brings the toml feature.
-retro = ["toml", "x11rb/dpms"]
+retro = ["toml", "x11rb/dpms", "dep:niruauvi-core"]

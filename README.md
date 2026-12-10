@@ -17,7 +17,7 @@ each app.
 | `tray` | An icon in the system tray of a bar (XEmbed, `_NET_SYSTEM_TRAY_Sn`). |
 | `shell` | The event loop and the `App` trait: damage-only redraws, live theme reload, no wake-up while idle. |
 | `widgets` | Immediate-mode widgets (buttons, drop-downs, text fields, scroll regions, a modal layer) painted from a display list; `Widgets` runs them in the event loop. |
-| `retro` | Cargo feature `retro` only: the CAVA spectrum, quote panel and collections, audio detector, pause-music player (SID, audio files), palette and X11 text renderer of NIRULOCK and NIRUSCREENSAVER, drawn through the `retro::Surface` trait. Apps without the feature compile none of it. |
+| `retro` | Cargo feature `retro` only: the spectrum (NIRUAUVI's shared service, or CAVA as the fallback), quote panel and collections, audio detector, pause-music player (SID, audio files), palette and X11 text renderer of NIRULOCK and NIRUSCREENSAVER, drawn through the `retro::Surface` trait. Apps without the feature compile none of it. |
 | `app` | The program's name and what follows from it: `NAME_TRACE`, `NAME_TIMING`, `_NAME_OPEN`, `~/.cache/name`. |
 
 ```toml

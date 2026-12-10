@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 (2026-12-10)
+
+Additive. With the `retro` feature the spectrum of NIRULOCK and
+NIRUSCREENSAVER can come from NIRUAUVI's shared service.
+
+- `retro::cava::Source` (`auto`, `niruauvi`, `cava`) with `set_source` and
+  `source`. `auto`, the default, uses NIRUAUVI when it is installed (one
+  shared capture, levelled bands, no child process, no frames in silence)
+  and CAVA otherwise, or when the service cannot be reached. CAVA stays the
+  fallback; nothing is removed.
+- `retro` now depends on `niruauvi-core` (the frame client only: no FFT and
+  no libpulse).
+
 ## 0.7.0 (2026-12-08)
 
 Additive.

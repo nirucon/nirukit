@@ -1,4 +1,12 @@
-//! Optional CAVA spectrum for the idle and lock screens.
+//! Optional spectrum for the idle and lock screens, from NIRUAUVI's shared
+//! service or from CAVA.
+//!
+//! [`Source::Auto`] (the default; apps set it from their `spectrum_source`
+//! setting with [`set_source`]) uses NIRUAUVI when it is installed: one
+//! capture shared with every other visualiser, levelled bands (auto
+//! sensitivity and a noise floor in the service), no child process, and no
+//! frames at all in silence. Otherwise, or when the service cannot be
+//! reached, CAVA as before.
 //!
 //! CAVA is started as a child process with a temporary config that emits raw
 //! 16-bit mono bars on stdout at a fixed sensitivity; the level normalization
@@ -71,11 +79,57 @@ struct Latest {
     bars: Vec<u16>,
     seq: u64,
     at: Option<Instant>,
+    /// The bars are display heights from NIRUAUVI (0..65535 = 0..1), not
+    /// CAVA levels: they skip [`Gain`].
+    scaled: bool,
 }
 
-/// A running CAVA child and the latest complete frame it produced.
+/// Where the spectrum comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// NIRUAUVI's shared service when it is installed, else CAVA.
+    Auto,
+    Niruauvi,
+    Cava,
+}
+
+impl Source {
+    /// `auto`, `niruauvi` or `cava`.
+    pub fn parse(s: &str) -> Option<Source> {
+        match s {
+            "auto" => Some(Source::Auto),
+            "niruauvi" => Some(Source::Niruauvi),
+            "cava" => Some(Source::Cava),
+            _ => None,
+        }
+    }
+}
+
+static SOURCE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Choose the source for every spectrum started from now on (the app's
+/// `spectrum_source` setting). Default: [`Source::Auto`].
+pub fn set_source(s: Source) {
+    SOURCE.store(s as u8, Ordering::Relaxed);
+}
+
+pub fn source() -> Source {
+    match SOURCE.load(Ordering::Relaxed) {
+        1 => Source::Niruauvi,
+        2 => Source::Cava,
+        _ => Source::Auto,
+    }
+}
+
+/// A running CAVA child (or a NIRUAUVI connection) and the latest complete
+/// frame it produced.
 struct Visualizer {
-    child: Child,
+    /// The CAVA child; `None` for NIRUAUVI.
+    child: Option<Child>,
+    /// The NIRUAUVI socket, shut down to stop its reader.
+    auvi_fd: Option<RawFd>,
+    /// The NIRUAUVI reader has ended (the service went away).
+    ended: Arc<AtomicBool>,
     latest: Arc<Mutex<Latest>>,
     stop: Arc<AtomicBool>,
     /// Set while the caller has stopped repainting for silence; the reader
@@ -91,6 +145,106 @@ struct Visualizer {
 
 impl Visualizer {
     fn start(wake: Option<UnixStream>) -> Option<Self> {
+        let auvi = match source() {
+            Source::Cava => false,
+            Source::Niruauvi => true,
+            Source::Auto => niruauvi_core::client::available(),
+        };
+        if auvi {
+            if let Some(v) = Self::start_auvi(wake.as_ref().and_then(|w| w.try_clone().ok())) {
+                return Some(v);
+            }
+        }
+        Self::start_cava(wake)
+    }
+
+    /// Frames from the NIRUAUVI service: 48 mono bands at 30 fps, already
+    /// levelled (auto sensitivity, noise floor). In silence the service sends
+    /// one silent frame and then nothing, so the reader sleeps.
+    fn start_auvi(wake: Option<UnixStream>) -> Option<Self> {
+        let hello = niruauvi_core::Hello {
+            bands: BARS as u16,
+            fps: 30,
+            stereo: false,
+            ..Default::default()
+        };
+        let mut client = niruauvi_core::Client::connect(&hello).ok()?;
+        let fd = client.fd();
+        let latest = Arc::new(Mutex::new(Latest::default()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let quiet = Arc::new(AtomicBool::new(false));
+        let signalled = Arc::new(AtomicBool::new(false));
+        let ended = Arc::new(AtomicBool::new(false));
+        let (l, st, q, sg, en) = (
+            Arc::clone(&latest),
+            Arc::clone(&stop),
+            Arc::clone(&quiet),
+            Arc::clone(&signalled),
+            Arc::clone(&ended),
+        );
+        let mut wake = wake;
+        let reader = thread::Builder::new()
+            .name("niru-auvi-reader".into())
+            .spawn(move || {
+                let mut frame = [0u16; BARS];
+                loop {
+                    if st.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    // Blocks until a frame comes, the service leaves or the
+                    // socket is shut down by Drop: no wake-up in silence.
+                    let got = match client.wait(Duration::from_secs(3600)) {
+                        Ok(Some(f)) => {
+                            for (v, b) in frame.iter_mut().zip(f.channel(0)) {
+                                *v = (b.clamp(0.0, 1.0) * 65535.0) as u16;
+                            }
+                            true
+                        }
+                        Ok(None) => false,
+                        Err(_) => break,
+                    };
+                    if !got {
+                        continue;
+                    }
+                    if let Ok(mut g) = l.lock() {
+                        g.bars.clear();
+                        g.bars.extend_from_slice(&frame);
+                        g.seq += 1;
+                        g.at = Some(Instant::now());
+                        g.scaled = true;
+                    }
+                    let signal = if silent_frame(&frame) {
+                        !q.load(Ordering::Acquire)
+                    } else {
+                        q.store(false, Ordering::Release);
+                        true
+                    };
+                    if signal && !sg.swap(true, Ordering::AcqRel) {
+                        if let Some(w) = wake.as_mut() {
+                            let _ = w.write(&[1]);
+                        }
+                    }
+                }
+                en.store(true, Ordering::Release);
+                if let Some(w) = wake.as_mut() {
+                    let _ = w.write(&[1]);
+                }
+            })
+            .ok()?;
+        Some(Self {
+            child: None,
+            auvi_fd: Some(fd),
+            ended,
+            latest,
+            stop,
+            quiet,
+            signalled,
+            reader: Some(reader),
+            path: PathBuf::new(),
+        })
+    }
+
+    fn start_cava(wake: Option<UnixStream>) -> Option<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -193,7 +347,9 @@ impl Visualizer {
             return None;
         }
         Some(Self {
-            child,
+            child: Some(child),
+            auvi_fd: None,
+            ended: Arc::new(AtomicBool::new(false)),
             latest,
             stop,
             quiet,
@@ -204,7 +360,13 @@ impl Visualizer {
     }
 
     fn is_running(&mut self) -> bool {
-        !self.stop.load(Ordering::Relaxed) && matches!(self.child.try_wait(), Ok(None))
+        if self.stop.load(Ordering::Relaxed) || self.ended.load(Ordering::Acquire) {
+            return false;
+        }
+        match self.child.as_mut() {
+            Some(c) => matches!(c.try_wait(), Ok(None)),
+            None => true,
+        }
     }
 
     fn latest(&self) -> Latest {
@@ -218,12 +380,21 @@ impl Visualizer {
 impl Drop for Visualizer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(c) = self.child.as_mut() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        if let Some(fd) = self.auvi_fd {
+            // Wakes the reader's poll; the reader owns and closes the socket.
+            // SAFETY: shutdown on a descriptor the reader keeps open.
+            unsafe { libc::shutdown(fd, libc::SHUT_RDWR) };
+        }
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
-        let _ = fs::remove_file(&self.path);
+        if self.child.is_some() {
+            let _ = fs::remove_file(&self.path);
+        }
     }
 }
 
@@ -377,7 +548,11 @@ impl Cava {
             self.spectrum.flat();
             return self.traced(now, 'S');
         }
-        self.spectrum.frame(&raw, dt);
+        if latest.scaled {
+            self.spectrum.frame_scaled(&raw, dt);
+        } else {
+            self.spectrum.frame(&raw, dt);
+        }
         self.traced(now, 'L')
     }
 
@@ -498,12 +673,24 @@ impl Spectrum {
     /// Ease towards one raw CAVA frame that arrived `dt` seconds after the
     /// last one.
     pub fn frame(&mut self, raw: &[u16], dt: f32) -> &[f32] {
+        let dt = if self.resume { Self::FRAME } else { dt };
+        let targets = self.gain.targets(raw, dt);
+        self.ease(&targets, dt)
+    }
+
+    /// Ease towards one NIRUAUVI frame: display heights already levelled by
+    /// the service (0..65535 = 0..1), so no [`Gain`].
+    pub fn frame_scaled(&mut self, heights: &[u16], dt: f32) -> &[f32] {
+        let targets: Vec<f32> = heights.iter().map(|v| f32::from(*v) / 65535.0).collect();
+        self.ease(&targets, dt)
+    }
+
+    fn ease(&mut self, targets: &[f32], dt: f32) -> &[f32] {
         let dt = if std::mem::take(&mut self.resume) {
             Self::FRAME
         } else {
             dt
         };
-        let targets = self.gain.targets(raw, dt);
         // Same attack/release envelope as NIRUAMP: fast up, slower down, at
         // the same 30 fps sampling interval.
         let attack = 1.0 - (-dt / Self::ATTACK).exp();
