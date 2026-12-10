@@ -87,5 +87,8 @@ focus = "b5452b"' ;;
     # start, then the cursor blinks), demo, attract and hacker (from a
     # random seed) animate even with reduced motion, so they are not golden.
     for l in satie jussi bbs; do state "$l" "$l" none 4; done
+    # The rack, the board (no calendar, no music) and the film's still
+    # frame: reduced motion draws them once.
+    for l in hifi board noir; do state "$l" "$l" none 3; done
 done
 echo "golden: $(ls "$OUT" | wc -l) images in $OUT"

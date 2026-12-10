@@ -17,7 +17,7 @@ each app.
 | `tray` | An icon in the system tray of a bar (XEmbed, `_NET_SYSTEM_TRAY_Sn`). |
 | `shell` | The event loop and the `App` trait: damage-only redraws, live theme reload, no wake-up while idle. |
 | `widgets` | Immediate-mode widgets (buttons, drop-downs, text fields, scroll regions, a modal layer) painted from a display list; `Widgets` runs them in the event loop. |
-| `retro` | Cargo feature `retro` only: the spectrum (NIRUAUVI's shared service, or CAVA as the fallback), quote panel and collections, audio detector, pause-music player (SID, audio files), palette and X11 text renderer of NIRULOCK and NIRUSCREENSAVER, drawn through the `retro::Surface` trait. Apps without the feature compile none of it. |
+| `retro` | Cargo feature `retro` only: the spectrum (NIRUAUVI's shared service, or CAVA as the fallback), quote panel and collections, audio detector, pause-music player (SID, audio files), palette and X11 text renderer of NIRULOCK and NIRUSCREENSAVER, and their shared scenes (`hifi` with NIRUAUVI's stereo levels, `board` with NIRUBAR's calendar cache, `noir`), drawn through the `retro::Surface` trait. Apps without the feature compile none of it. |
 | `app` | The program's name and what follows from it: `NAME_TRACE`, `NAME_TIMING`, `_NAME_OPEN`, `~/.cache/name`. |
 
 ```toml
@@ -125,9 +125,9 @@ must match:
   two screens and a small window, in three themes, from a stand-in for
   `niructl` with fixed test pictures and screens (30 images).
 - NIRULOCK: the lock layouts that use the retro parts and a typed password,
-  in three palettes, with the clock face stopped at 12:00 (30 images).
+  in three palettes, with the clock face stopped at 12:00 (39 images).
 - NIRUSCREENSAVER: the clock layouts with quotes and a fixture CAVA, dark
-  and dark-sid, c64 and photos, in three palettes (27 images).
+  and dark-sid, c64, photos, hifi, board and noir, in three palettes (36 images).
 - NIRUBAR: the bar with fixture modules in text and icons, with the given
   font and the one fontconfig picks, three panels and a live theme change,
   in three themes (21 images).

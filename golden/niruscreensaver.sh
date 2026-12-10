@@ -107,5 +107,6 @@ focus = "b5452b"' ;;
     state dark-sid dark-sid cava none 3 crop
     state c64 c64 cava none 4
     state photos photos cava none 3
+    for l in hifi board noir; do state "$l" "$l" cava none 3; done
 done
 echo "golden: $(ls "$OUT" | wc -l) images in $OUT"

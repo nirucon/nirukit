@@ -105,6 +105,14 @@ pub struct Scene {
     base: Vec<u8>,
     /// The vignette alone, 0..256 (to scale moving light).
     vignette: Vec<u16>,
+    /// The blinds' stripes where a car's light can fall, with the wall
+    /// and the vignette: 0..255.
+    stripes: Vec<u8>,
+    /// The grain step last drawn (the grain changes at half the frame
+    /// rate, the whole picture then; between, only what moves).
+    grain_step: Option<u32>,
+    /// The sweep was on last frame.
+    swept: bool,
     /// Where light from the window can fall (the wall and the desk), 0..255.
     wall: Vec<u8>,
     /// Inside the glass (the drops' world), and the city behind it.
@@ -142,6 +150,9 @@ impl Scene {
             h,
             base: vec![0; n],
             vignette: vec![256; n],
+            stripes: vec![0; n],
+            grain_step: None,
+            swept: false,
             wall: vec![0; n],
             glass: vec![0; n],
             ink: Vec::new(),
@@ -378,6 +389,19 @@ impl Scene {
                 self.base[i] = (room[i] * k).clamp(0.0, 255.0) as u8;
             }
         }
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) as usize;
+                if self.wall[i] == 0 {
+                    continue;
+                }
+                let (ux, uy) = (x as f32 / s, y as f32 / s);
+                let band = ((uy + ux * 0.18) / 26.0).fract();
+                let k = paint::smooth((0.38 - (band - 0.5).abs()) / 0.1);
+                let v = k * f32::from(self.wall[i]) * f32::from(self.vignette[i]) / 256.0;
+                self.stripes[i] = v.clamp(0.0, 255.0) as u8;
+            }
+        }
         // Beads of rain resting on the lower glass.
         let panes = Self::panes();
         let mut beads = Vec::new();
@@ -591,6 +615,12 @@ impl Scene {
         };
         let frame_no = (t * FPS) as u32;
         let still = facts.reduced;
+        // The grain, the flicker and the specks change every other frame;
+        // the whole picture is drawn then, and between only what moves.
+        let step = frame_no / 2;
+        let whole = still || facts.wrong || self.grain_step != Some(step);
+        self.grain_step = Some(step);
+        let frame_no = step;
         // Projector flicker, and lightning on a failed attempt.
         let mut gain = if still { 1.0 } else { 1.0 + (paint::hash01(frame_no ^ 0x9e37) - 0.5) * 0.035 };
         if facts.wrong {
@@ -659,20 +689,51 @@ impl Scene {
             )
         });
         let level: Vec<usize> = (0..256).map(|v| ((v as f32 * gain).round().clamp(0.0, 255.0) as usize) * 33).collect();
+        // What moves between grain steps: the glass, the typed text while
+        // it types or fades, the wall while a car's light passes.
+        let regions: Vec<Rect> = if whole {
+            vec![self.size()]
+        } else {
+            let px = |r: (f32, f32, f32, f32)| {
+                let x0 = ((r.0 * s) as i32).clamp(0, w);
+                let y0 = ((r.1 * s) as i32).clamp(0, h);
+                let x1 = ((r.2 * s).ceil() as i32).clamp(0, w);
+                let y1 = ((r.3 * s).ceil() as i32).clamp(0, h);
+                (x0, y0, x1 - x0, y1 - y0)
+            };
+            let mut r = vec![px(WINDOW)];
+            let typing = self.inked < self.typed.len() || (t > self.quote_end && t < self.quote_end + FADE + 0.1);
+            if typing {
+                r.push(px((TEXT.0 - 4.0, TEXT.1, TEXT.2 + 40.0, TEXT.3)));
+            }
+            let sweeping = sweep.is_some();
+            if sweeping || self.swept {
+                r.push(px((0.0, 60.0, WINDOW.0, 570.0)));
+            }
+            self.swept = sweeping;
+            r.retain(|q| q.2 > 0 && q.3 > 0);
+            r
+        };
+        if whole {
+            self.swept = sweep.is_some();
+        }
         let lut = &self.colours.lut;
         let toned = &self.toned;
         let out = &mut self.frame.px;
-        for y in 0..h as usize {
-            let row = ((y + gy) & 255) * 256;
-            let grain = &self.grain[row..row + 256];
-            let line = &self.grey[y * w as usize..(y + 1) * w as usize];
-            let dst = &mut out[y * w as usize..(y + 1) * w as usize];
-            for (x, (o, v)) in dst.iter_mut().zip(line).enumerate() {
-                let g = grain[(x + gx) & 255] as i32;
-                *o = toned[level[*v as usize] + (g.clamp(-16, 16) + 16) as usize];
+        for &(rx, ry, rw, rh) in &regions {
+            for y in ry as usize..(ry + rh) as usize {
+                let row = ((y + gy) & 255) * 256;
+                let grain = &self.grain[row..row + 256];
+                let a = y * w as usize + rx as usize;
+                let line = &self.grey[a..a + rw as usize];
+                let dst = &mut out[a..a + rw as usize];
+                for (k, (o, v)) in dst.iter_mut().zip(line).enumerate() {
+                    let g = grain[(rx as usize + k + gx) & 255] as i32;
+                    *o = toned[level[*v as usize] + (g.clamp(-16, 16) + 16) as usize];
+                }
             }
         }
-        if let Some((sx, sy, r, dark)) = speck {
+        if let Some((sx, sy, r, dark)) = speck.filter(|_| whole) {
             for yy in (sy - r).max(0)..(sy + r).min(h) {
                 for xx in (sx - r).max(0)..(sx + r).min(w) {
                     if (xx - sx).pow(2) + (yy - sy).pow(2) <= r * r {
@@ -682,12 +743,19 @@ impl Scene {
             }
         }
         self.frames += 1;
-        vec![self.size()]
+        regions
     }
 
     /// The headlights' stripes on the wall, left edge at `at` (units).
     fn light(&mut self, at: f32, strength: f32) {
         let (w, h, s) = (self.w, self.h, self.s);
+        // The patch's soft edge across its width, in quarter units.
+        let edge: Vec<f32> = (0..=1520)
+            .map(|q| {
+                let u = q as f32 / 4.0;
+                paint::smooth(u / 40.0) * paint::smooth((380.0 - u) / 40.0)
+            })
+            .collect();
         let y0 = ((70.0 * s) as i32).clamp(0, h);
         let y1 = ((560.0 * s).ceil() as i32).clamp(0, h);
         for y in y0..y1 {
@@ -695,23 +763,21 @@ impl Scene {
             let left = at - (uy - 120.0) * 0.55;
             let x0 = ((left * s) as i32).clamp(0, w);
             let x1 = (((left + 380.0) * s).ceil() as i32).clamp(0, w);
-            let ey = paint::smooth((uy - 70.0) / 50.0) * paint::smooth((560.0 - uy) / 60.0) * strength * 64.0;
-            if ey <= 0.0 {
+            let ey = paint::smooth((uy - 70.0) / 50.0) * paint::smooth((560.0 - uy) / 60.0) * strength * 64.0 / 255.0;
+            if ey <= 0.0 || x1 <= x0 {
                 continue;
             }
-            for x in x0..x1 {
-                let i = (y * w + x) as usize;
-                let wall = self.wall[i];
-                if wall == 0 {
-                    continue;
+            let mut q = (x0 as f32 / s - left) * 4.0;
+            let dq = 4.0 / s;
+            let row = (y * w) as usize;
+            for x in x0 as usize..x1 as usize {
+                let i = row + x;
+                let k = self.stripes[i];
+                if k != 0 {
+                    let add = ey * edge[(q as usize).min(1520)] * f32::from(k);
+                    self.grey[i] = self.grey[i].saturating_add(add as u8);
                 }
-                let ux = x as f32 / s;
-                let u = ux - left;
-                let edge = paint::smooth(u / 40.0) * paint::smooth((380.0 - u) / 40.0);
-                let band = ((uy + ux * 0.18) / 26.0).fract();
-                let stripe = paint::smooth((0.38 - (band - 0.5).abs()) / 0.1);
-                let add = ey * edge * stripe * f32::from(wall) / 255.0 * f32::from(self.vignette[i]) / 256.0;
-                self.grey[i] = (f32::from(self.grey[i]) + add).min(255.0) as u8;
+                q += dq;
             }
         }
     }
@@ -960,10 +1026,16 @@ mod tests {
             return;
         };
         let mut scene = Scene::new(0.4, Colours::new(&super::super::palette::Palette::default(), 0), &font);
-        scene.update(10.0, &Facts::default());
+        // Frame 240 starts a grain step: the whole picture; frame 241 only
+        // what moves (the glass, the wall while the light passes).
+        let first = scene.update(240.0 / FPS, &Facts::default());
+        assert_eq!(first, vec![scene.size()]);
         let one = scene.picture().clone();
-        scene.update(10.0 + 1.0 / FPS, &Facts::default());
+        let rects = scene.update(241.0 / FPS, &Facts::default());
         assert_ne!(&one, scene.picture());
+        let area: i32 = rects.iter().map(|r| r.2 * r.3).sum();
+        assert!(area < scene.w * scene.h * 3 / 4, "{rects:?}");
+        assert_eq!(scene.update(242.0 / FPS, &Facts::default()), vec![scene.size()]);
         assert!(Scene::sweep(9.0).is_some() && Scene::sweep(30.0).is_none());
     }
 

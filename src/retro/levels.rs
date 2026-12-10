@@ -53,6 +53,9 @@ pub const FULL_SCALE_VU: f32 = 1.412_537_5;
 /// The peak lamp lights at a sample peak of -2 dBFS.
 pub const PEAK_LAMP: f32 = 0.794_328_2;
 
+/// RMS and peak per channel, the newest frame's lag and capture time.
+type Interpolated = ([f32; 2], [f32; 2], Option<Duration>, Instant);
+
 /// One frame on the audio time line.
 #[derive(Clone, Copy, Debug)]
 struct Timed {
@@ -89,7 +92,7 @@ impl History {
 
     /// The levels at audio time `t`, interpolated between the frames
     /// around it; the newest frame's lag and capture time.
-    fn at(&self, t: Instant) -> Option<([f32; 2], [f32; 2], Option<Duration>, Instant)> {
+    fn at(&self, t: Instant) -> Option<Interpolated> {
         let newest = self.frames.back()?;
         let info = (newest.lag, newest.at);
         if t >= newest.at {

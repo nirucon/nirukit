@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.10.0 (2026-12-10)
+
+Additive. Three scenes shared by NIRULOCK 0.42.0 and NIRUSCREENSAVER 0.25.0.
+
+- `retro::hifi`: a 1970s hi-fi rack drawn at any scale: two VU meters with
+  a second-order needle movement (about 300 ms to settle, about 1 %
+  overshoot, simulated in 2 ms steps), PEAK lamps, and a cassette deck
+  whose reels turn at a constant tape speed while music plays. Only a thin
+  band along each moving needle, the lamps, reels and counter are redrawn.
+- `retro::levels`: NIRUAUVI's per-channel RMS and peak levels (a `Hello`
+  with no bands), placed on the capture time line and interpolated at the
+  draw clock; quiet while nothing plays. No fake stereo from CAVA.
+- `retro::board`: a split-flap board with a drum of characters (Swedish
+  letters included), a cascading flip from a row's first changed flap,
+  English and Swedish labels, and private generic texts unless details are
+  asked for.
+- `retro::agenda`: the next timed event from NIRUBAR's calendar cache
+  (NIRUBAR's ICS and time zone code); never fetches, never reads a feed
+  address.
+- `retro::noir`: a 1940s film noir room at 24 fps: rain drops with trails,
+  the blinds' stripes, a passing car's light, a typewriter quote, grain,
+  flicker and vignette; the grain changes every other frame and only the
+  moving parts are redrawn in between.
+- `retro::media`: the MPRIS follower moved here from NIRUSCREENSAVER, with
+  an optional wake-up socket.
+- `retro::sounds`: a synthesised rain loop and flap rattle, written to the
+  runtime directory and played once or in a loop.
+- `retro::audio`: extra process ids to leave out of music detection
+  (`Exclusions::set_extra`), for a scene's own sounds.
+- Golden images of NIRULOCK's and NIRUSCREENSAVER's new scenes.
+
 ## 0.9.0 (2026-12-10)
 
 Additive. The NIRUAUVI spectrum of NIRULOCK and NIRUSCREENSAVER moves as
