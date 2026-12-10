@@ -84,6 +84,384 @@ struct Latest {
     scaled: bool,
 }
 
+/// NIRUAUVI frames per second: the panel is drawn at this rate while music
+/// plays (see [`Cava::next_frame`]), and the service's frames come on the
+/// same even clock.
+pub const AUVI_FPS: u8 = 60;
+/// The paint interval of the NIRUAUVI spectrum.
+pub const AUVI_FRAME: Duration = Duration::from_nanos(1_000_000_000 / AUVI_FPS as u64);
+/// How many recent NIRUAUVI frames are kept for [`History::at`].
+const HISTORY: usize = 12;
+
+/// How the NIRUAUVI spectrum moves: the `spectrum_smoothing` setting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Smoothing {
+    /// Small movements settle slowly, beats still rise at once: the
+    /// default, calmest picture (about 40 ms from sound to bar).
+    Calm,
+    /// More of the music's detail, a little more restless.
+    Balanced,
+    /// Almost the analysis as it is: the least delay and the most motion.
+    Direct,
+}
+
+impl Smoothing {
+    /// `calm`, `balanced` or `direct`.
+    pub fn parse(s: &str) -> Option<Smoothing> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "calm" => Some(Smoothing::Calm),
+            "balanced" => Some(Smoothing::Balanced),
+            "direct" => Some(Smoothing::Direct),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Smoothing::Calm => "calm",
+            Smoothing::Balanced => "balanced",
+            Smoothing::Direct => "direct",
+        }
+    }
+
+    /// The motion of this setting (chosen by measurement, see
+    /// [`Motion`]).
+    pub fn motion(self) -> Motion {
+        match self {
+            Smoothing::Calm => Motion {
+                attack: 0.012,
+                settle_fast: 0.008,
+                settle_slow: 0.40,
+                settle_width: 0.30,
+                gravity: 3.5,
+                blur: 0.45,
+            },
+            Smoothing::Balanced => Motion {
+                attack: 0.012,
+                settle_fast: 0.008,
+                settle_slow: 0.18,
+                settle_width: 0.20,
+                gravity: 4.5,
+                blur: 0.35,
+            },
+            Smoothing::Direct => Motion {
+                attack: 0.010,
+                settle_fast: 0.0,
+                settle_slow: 0.0,
+                settle_width: 0.0,
+                gravity: 6.0,
+                blur: 0.20,
+            },
+        }
+    }
+}
+
+static SMOOTHING: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Choose the motion of every NIRUAUVI spectrum (the app's
+/// `spectrum_smoothing` setting); it applies from the next frame on.
+/// Default: [`Smoothing::Calm`]. CAVA keeps its own smoothing.
+pub fn set_smoothing(s: Smoothing) {
+    SMOOTHING.store(s as u8, Ordering::Relaxed);
+}
+
+pub fn smoothing() -> Smoothing {
+    match SMOOTHING.load(Ordering::Relaxed) {
+        1 => Smoothing::Balanced,
+        2 => Smoothing::Direct,
+        _ => Smoothing::Calm,
+    }
+}
+
+/// One NIRUAUVI frame on the audio's own time line.
+#[derive(Clone, Debug)]
+struct Timed {
+    /// When the newest sample analysed was captured.
+    at: Instant,
+    /// The same as the service's CLOCK_MONOTONIC time (0: unknown), to
+    /// recognise a frame without new audio exactly.
+    captured_ns: u64,
+    /// How long after that the frame arrived (`None`: unknown, the silent
+    /// frame).
+    lag: Option<Duration>,
+    heights: [f32; BARS],
+}
+
+/// The recent NIRUAUVI frames, oldest first, at most one per capture time.
+#[derive(Clone, Debug, Default)]
+struct History {
+    frames: std::collections::VecDeque<Timed>,
+}
+
+impl History {
+    /// Add a frame that arrived at `arrived`, `lag` after its newest sample.
+    /// A frame without new audio (the same capture time as the last one,
+    /// which happens when the sound server hands over audio in larger
+    /// blocks than one frame) replaces the last one instead of standing
+    /// for a moment of its own.
+    fn push(
+        &mut self,
+        arrived: Instant,
+        captured_ns: u64,
+        lag: Option<Duration>,
+        heights: [f32; BARS],
+    ) {
+        if let Some(last) = self.frames.back_mut() {
+            if captured_ns != 0 && captured_ns == last.captured_ns {
+                last.heights = heights;
+                return;
+            }
+        }
+        let at = lag
+            .and_then(|lag| arrived.checked_sub(lag))
+            .unwrap_or(arrived);
+        // Never back in time: the silent frame (no capture time) after a
+        // frame with a large lag.
+        let at = self.frames.back().map_or(at, |last| at.max(last.at));
+        if self.frames.len() == HISTORY {
+            self.frames.pop_front();
+        }
+        self.frames.push_back(Timed {
+            at,
+            captured_ns,
+            lag,
+            heights,
+        });
+    }
+
+    fn newest(&self) -> Option<&Timed> {
+        self.frames.back()
+    }
+
+    /// The heights at audio time `t`: between the two frames around it,
+    /// interpolated linearly, so the picture moves evenly whatever the
+    /// frames' arrival pattern. Before the oldest frame the oldest, after
+    /// the newest the newest.
+    fn at(&self, t: Instant, out: &mut [f32; BARS]) -> bool {
+        let Some(newest) = self.frames.back() else {
+            return false;
+        };
+        if t >= newest.at {
+            *out = newest.heights;
+            return true;
+        }
+        let mut later = newest;
+        for earlier in self.frames.iter().rev().skip(1) {
+            if earlier.at <= t {
+                let span = later.at.saturating_duration_since(earlier.at).as_secs_f32();
+                let u = if span > 0.0 {
+                    (t.saturating_duration_since(earlier.at).as_secs_f32() / span).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                };
+                for ((o, a), b) in out.iter_mut().zip(&earlier.heights).zip(&later.heights) {
+                    *o = a + (b - a) * u;
+                }
+                return true;
+            }
+            later = earlier;
+        }
+        *out = later.heights;
+        true
+    }
+}
+
+/// The parameters of [`Glide`]: times in seconds, heights in 0..1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    /// Rise time constant of a bar towards its settled level.
+    pub attack: f32,
+    /// The settled level follows the analysis with a time constant between
+    /// `settle_fast` (for a change of `settle_width` or more: a beat) and
+    /// `settle_slow` (for a small change: the flicker of the analysis).
+    /// 0 for no settling.
+    pub settle_fast: f32,
+    pub settle_slow: f32,
+    pub settle_width: f32,
+    /// Fall acceleration in heights per second squared: a bar falls the
+    /// faster the longer it falls, like CAVA's gravity.
+    pub gravity: f32,
+    /// How much of each bar's neighbours' mean is mixed into it (0..1).
+    pub blur: f32,
+}
+
+/// The motion of the NIRUAUVI spectrum, free of I/O so that it can be
+/// tested. Each repaint calls [`Glide::step`] with the heights at its audio
+/// time and the real time since the last repaint, so the motion is the same
+/// at any repaint rate and a late repaint moves as far as it should.
+///
+/// Three stages, per bar: a light blur with the neighbours (noise in one
+/// band is not music); an adaptive settle, which follows big changes almost
+/// at once and lets small ones drift over a few hundred milliseconds, so a
+/// beat is immediate and the analysis' flicker is calm; then a fast attack
+/// for rising bars and gravity for falling ones.
+#[derive(Debug)]
+pub struct Glide {
+    motion: Motion,
+    target: [f32; BARS],
+    settled: [f32; BARS],
+    shown: Vec<f32>,
+    fall: [f32; BARS],
+    /// The next step starts from flat bars after a pause.
+    resume: bool,
+}
+
+impl Default for Glide {
+    fn default() -> Self {
+        Self::new(Smoothing::Calm.motion())
+    }
+}
+
+impl Glide {
+    /// Values closer than this have arrived.
+    const EPSILON: f32 = 0.002;
+
+    pub fn new(motion: Motion) -> Self {
+        Self {
+            motion,
+            target: [0.0; BARS],
+            settled: [0.0; BARS],
+            shown: vec![0.0; BARS],
+            fall: [0.0; BARS],
+            resume: true,
+        }
+    }
+
+    pub fn set_motion(&mut self, motion: Motion) {
+        self.motion = motion;
+    }
+
+    pub fn shown(&self) -> &[f32] {
+        &self.shown
+    }
+
+    /// Every bar flat (a pause); the next step eases up from there.
+    pub fn flat(&mut self) {
+        self.target = [0.0; BARS];
+        self.settled = [0.0; BARS];
+        self.fall = [0.0; BARS];
+        self.shown.iter_mut().for_each(|v| *v = 0.0);
+        self.resume = true;
+    }
+
+    /// Move towards `heights` (0..1 per bar) over `dt` seconds. True when
+    /// nothing moves any more, so the repaint can wait for new sound.
+    pub fn step(&mut self, heights: &[f32; BARS], dt: f32) -> bool {
+        let m = self.motion;
+        let dt = if std::mem::take(&mut self.resume) {
+            AUVI_FRAME.as_secs_f32()
+        } else {
+            dt.clamp(0.0005, 0.1)
+        };
+        let n = BARS;
+        for i in 0..n {
+            let left = heights[i.saturating_sub(1)];
+            let right = heights[(i + 1).min(n - 1)];
+            self.target[i] = heights[i] * (1.0 - m.blur) + 0.5 * (left + right) * m.blur;
+        }
+        let attack = 1.0 - (-dt / m.attack.max(1e-4)).exp();
+        let mut still = true;
+        for i in 0..n {
+            let target = self.target[i];
+            let settled = &mut self.settled[i];
+            if m.settle_fast > 0.0 {
+                let d = target - *settled;
+                let x = d / m.settle_width.max(1e-3);
+                let tau = m.settle_fast + (m.settle_slow - m.settle_fast) * (-x * x).exp();
+                *settled += d * (1.0 - (-dt / tau).exp());
+                if (target - *settled).abs() < Self::EPSILON {
+                    *settled = target;
+                } else {
+                    still = false;
+                }
+            } else {
+                *settled = target;
+            }
+            let goal = *settled;
+            let shown = &mut self.shown[i];
+            if goal >= *shown {
+                self.fall[i] = 0.0;
+                *shown += (goal - *shown) * attack;
+                if goal - *shown < Self::EPSILON {
+                    *shown = goal;
+                } else {
+                    still = false;
+                }
+            } else {
+                self.fall[i] += m.gravity * dt;
+                *shown = (*shown - self.fall[i] * dt).max(goal);
+                if *shown - goal < Self::EPSILON {
+                    *shown = goal;
+                    self.fall[i] = 0.0;
+                } else {
+                    still = false;
+                }
+            }
+            if *shown < 0.002 && goal < 0.002 {
+                *shown = 0.0;
+            }
+        }
+        still
+    }
+}
+
+/// The presentation delay of the NIRUAUVI spectrum: how far behind the
+/// newest captured sound the picture runs. It is the largest recent lag
+/// between a frame's newest sample and its arrival (a few milliseconds)
+/// plus a margin, so the frame after a shown moment has usually arrived
+/// and the motion is interpolated. It rises at once and comes down by half
+/// a millisecond a second, too little to see.
+///
+/// When the sound server hands over audio in blocks longer than a frame,
+/// the next frame has sometimes not arrived yet and the newest is held for
+/// a moment. Waiting for it every time (a delay of one block plus a frame,
+/// about 35 ms at a 512 quantum) measured 16 % less jerk for 12 ms more
+/// latency; the glide's settle hides the short holds, so the short delay
+/// is the better trade.
+#[derive(Clone, Copy, Debug)]
+pub struct Delay {
+    secs: f32,
+}
+
+impl Default for Delay {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Delay {
+    const MARGIN: f32 = 0.003;
+    const DRIFT: f32 = 0.0005;
+    const MAX: f32 = 0.06;
+
+    pub fn new() -> Self {
+        Self {
+            secs: 0.002 + Self::MARGIN,
+        }
+    }
+
+    pub fn get(&self) -> Duration {
+        Duration::from_secs_f32(self.secs)
+    }
+
+    /// A frame arrived `lag` after its newest sample; `dt` seconds passed
+    /// since the last update.
+    pub fn update(&mut self, lag: Option<Duration>, dt: f32) {
+        let want = lag.map_or(0.0, |l| l.as_secs_f32() + Self::MARGIN);
+        self.secs = want.max(self.secs - Self::DRIFT * dt).clamp(0.0, Self::MAX);
+    }
+}
+
+fn monotonic_ns() -> u64 {
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: clock_gettime writes the timespec it is given.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+}
+
 /// Where the spectrum comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -141,6 +519,8 @@ struct Visualizer {
     signalled: Arc<AtomicBool>,
     reader: Option<JoinHandle<()>>,
     path: PathBuf,
+    /// NIRUAUVI's recent frames on the audio time line (empty for CAVA).
+    history: Arc<Mutex<History>>,
 }
 
 impl Visualizer {
@@ -158,13 +538,17 @@ impl Visualizer {
         Self::start_cava(wake)
     }
 
-    /// Frames from the NIRUAUVI service: 48 mono bands at 30 fps, already
-    /// levelled (auto sensitivity, noise floor). In silence the service sends
-    /// one silent frame and then nothing, so the reader sleeps.
+    /// Frames from the NIRUAUVI service: 48 mono bands at [`AUVI_FPS`],
+    /// already levelled (auto sensitivity, noise floor), kept with their
+    /// capture times for [`History::at`]. The caller repaints on its own
+    /// even clock, so while there is sound the reader only stores frames; it
+    /// wakes the caller only for the first sound after a silence pause. In
+    /// silence the service sends one silent frame and then nothing, so the
+    /// reader sleeps.
     fn start_auvi(wake: Option<UnixStream>) -> Option<Self> {
         let hello = niruauvi_core::Hello {
             bands: BARS as u16,
-            fps: 30,
+            fps: AUVI_FPS,
             stereo: false,
             ..Default::default()
         };
@@ -175,18 +559,21 @@ impl Visualizer {
         let quiet = Arc::new(AtomicBool::new(false));
         let signalled = Arc::new(AtomicBool::new(false));
         let ended = Arc::new(AtomicBool::new(false));
-        let (l, st, q, sg, en) = (
+        let history = Arc::new(Mutex::new(History::default()));
+        let (l, st, q, sg, en, hi) = (
             Arc::clone(&latest),
             Arc::clone(&stop),
             Arc::clone(&quiet),
             Arc::clone(&signalled),
             Arc::clone(&ended),
+            Arc::clone(&history),
         );
         let mut wake = wake;
         let reader = thread::Builder::new()
             .name("niru-auvi-reader".into())
             .spawn(move || {
                 let mut frame = [0u16; BARS];
+                let mut heights = [0f32; BARS];
                 loop {
                     if st.load(Ordering::Relaxed) {
                         break;
@@ -195,29 +582,45 @@ impl Visualizer {
                     // socket is shut down by Drop: no wake-up in silence.
                     let got = match client.wait(Duration::from_secs(3600)) {
                         Ok(Some(f)) => {
-                            for (v, b) in frame.iter_mut().zip(f.channel(0)) {
-                                *v = (b.clamp(0.0, 1.0) * 65535.0) as u16;
+                            heights = [0.0; BARS];
+                            for ((v, h), b) in
+                                frame.iter_mut().zip(heights.iter_mut()).zip(f.channel(0))
+                            {
+                                *h = b.clamp(0.0, 1.0);
+                                *v = (*h * 65535.0) as u16;
                             }
-                            true
+                            // The capture time is CLOCK_MONOTONIC, like
+                            // Instant; a silent frame has none.
+                            let captured = if f.silent { 0 } else { f.captured_ns };
+                            let lag = (captured > 0)
+                                .then(|| monotonic_ns().saturating_sub(captured))
+                                .filter(|ns| *ns < 200_000_000)
+                                .map(Duration::from_nanos);
+                            Some((captured, lag))
                         }
-                        Ok(None) => false,
+                        Ok(None) => None,
                         Err(_) => break,
                     };
-                    if !got {
+                    let Some((captured, lag)) = got else {
                         continue;
+                    };
+                    let now = Instant::now();
+                    if let Ok(mut h) = hi.lock() {
+                        h.push(now, captured, lag, heights);
                     }
                     if let Ok(mut g) = l.lock() {
                         g.bars.clear();
                         g.bars.extend_from_slice(&frame);
                         g.seq += 1;
-                        g.at = Some(Instant::now());
+                        g.at = Some(now);
                         g.scaled = true;
                     }
+                    // Sound wakes the caller only out of a silence pause;
+                    // while it plays, the caller's clock paints.
                     let signal = if silent_frame(&frame) {
-                        !q.load(Ordering::Acquire)
+                        false
                     } else {
-                        q.store(false, Ordering::Release);
-                        true
+                        q.swap(false, Ordering::AcqRel)
                     };
                     if signal && !sg.swap(true, Ordering::AcqRel) {
                         if let Some(w) = wake.as_mut() {
@@ -241,6 +644,7 @@ impl Visualizer {
             signalled,
             reader: Some(reader),
             path: PathBuf::new(),
+            history,
         })
     }
 
@@ -356,6 +760,7 @@ impl Visualizer {
             signalled,
             reader,
             path,
+            history: Arc::new(Mutex::new(History::default())),
         })
     }
 
@@ -374,6 +779,21 @@ impl Visualizer {
             .lock()
             .map(|guard| guard.clone())
             .unwrap_or_default()
+    }
+
+    /// NIRUAUVI frames come with capture times and are painted on the
+    /// caller's clock; CAVA frames are painted as they arrive.
+    fn paced(&self) -> bool {
+        self.auvi_fd.is_some()
+    }
+
+    /// The frames' heights at audio time `t` and the newest frame's lag and
+    /// capture time.
+    fn heights_at(&self, t: Instant, out: &mut [f32; BARS]) -> Option<(Option<Duration>, Instant)> {
+        let h = self.history.lock().ok()?;
+        let newest = h.newest()?;
+        let info = (newest.lag, newest.at);
+        h.at(t, out).then_some(info)
     }
 }
 
@@ -413,6 +833,16 @@ pub struct Cava {
     /// The sequence number and arrival of the raw frame shown last.
     shown_seq: u64,
     shown_at: Option<Instant>,
+    /// NIRUAUVI: the motion, the presentation delay, the next repaint on
+    /// the even clock, and whether the picture has stopped moving with no
+    /// newer frame to show.
+    glide: Glide,
+    delay: Delay,
+    due: Option<Instant>,
+    still: bool,
+    heights: [f32; BARS],
+    /// The shown bars are the glide's (NIRUAUVI), not the CAVA easing's.
+    glide_shown: bool,
 }
 
 impl Default for Cava {
@@ -440,6 +870,12 @@ impl Cava {
             trace: Trace::from_env(),
             shown_seq: 0,
             shown_at: None,
+            glide: Glide::new(smoothing().motion()),
+            delay: Delay::new(),
+            due: None,
+            still: false,
+            heights: [0.0; BARS],
+            glide_shown: false,
         }
     }
 
@@ -454,12 +890,26 @@ impl Cava {
         self.visualizer.is_some() && self.gate.activity() == Activity::Live
     }
 
-    /// When the spectrum needs its next repaint while [`Cava::animating`]:
-    /// now when a raw frame has arrived that is not shown yet, otherwise
-    /// [`STALL_AFTER`] after the last repaint (CAVA has stopped writing).
+    /// When the spectrum needs its next repaint while [`Cava::animating`].
+    /// NIRUAUVI: on an even [`AUVI_FRAME`] clock while the bars move, else
+    /// [`STALL_AFTER`] after the last repaint (new sound wakes the caller
+    /// through [`Cava::wake_fd`]). CAVA: now when a raw frame has arrived
+    /// that is not shown yet, otherwise [`STALL_AFTER`] after the last
+    /// repaint (CAVA has stopped writing).
     pub fn next_frame(&self) -> Instant {
-        let latest = self.visualizer.as_ref().map_or(0, |v| v.latest().seq);
-        next_frame(self.last, self.shown_seq, latest)
+        match self.visualizer.as_ref() {
+            Some(v) if v.paced() => {
+                if self.still {
+                    self.last + STALL_AFTER
+                } else {
+                    self.due.unwrap_or(self.last)
+                }
+            }
+            v => {
+                let latest = v.map_or(0, |v| v.latest().seq);
+                next_frame(self.last, self.shown_seq, latest)
+            }
+        }
     }
 
     /// The descriptor to wait on while the display is on: readable when a
@@ -486,7 +936,13 @@ impl Cava {
             !silent_frame(&visualizer.latest().bars)
         });
         if sound {
-            self.gate.sample(false, Instant::now());
+            let now = Instant::now();
+            self.gate.sample(false, now);
+            // Back on the even clock from this moment.
+            if self.still {
+                self.still = false;
+                self.due = Some(now);
+            }
         }
     }
 
@@ -507,6 +963,9 @@ impl Cava {
             self.visualizer = None;
         }
         self.spectrum.flat();
+        self.glide.flat();
+        self.still = false;
+        self.due = None;
     }
 
     /// Latest smoothed bar heights in the range 0.0..=1.0. Flat while paused.
@@ -515,6 +974,7 @@ impl Cava {
         if self.gate.activity() == Activity::DisplayOff {
             self.last = now;
             self.spectrum.flat();
+            self.glide.flat();
             return self.traced(now, 'O');
         }
         self.maintain(now);
@@ -525,6 +985,7 @@ impl Cava {
             .unwrap_or_default();
         self.shown_seq = latest.seq;
         self.shown_at = latest.at;
+        self.glide_shown = latest.scaled;
         let raw = latest.bars;
         if self.gate.sample(silent_frame(&raw), now) && self.gate.activity() == Activity::Silent {
             if let Some(visualizer) = self.visualizer.as_ref() {
@@ -546,23 +1007,62 @@ impl Cava {
             // The release has already brought every bar down during the
             // silence window, so this flat frame is not a visible step.
             self.spectrum.flat();
+            self.glide.flat();
+            self.still = false;
+            self.due = None;
             return self.traced(now, 'S');
         }
         if latest.scaled {
-            self.spectrum.frame_scaled(&raw, dt);
-        } else {
-            self.spectrum.frame(&raw, dt);
+            return self.glided(now, dt);
         }
+        self.spectrum.frame(&raw, dt);
+        self.traced(now, 'L')
+    }
+
+    /// The NIRUAUVI picture at `now`: the frames' heights one presentation
+    /// delay ago, interpolated on the audio time line, moved by the glide.
+    fn glided(&mut self, now: Instant, dt: f32) -> &[f32] {
+        self.glide.set_motion(smoothing().motion());
+        let delay = self.delay.get();
+        let target = now.checked_sub(delay).unwrap_or(now);
+        let mut heights = self.heights;
+        let newest = self
+            .visualizer
+            .as_ref()
+            .and_then(|v| v.heights_at(target, &mut heights));
+        self.heights = heights;
+        let still = self.glide.step(&self.heights, dt);
+        if let Some((lag, _)) = newest {
+            self.delay.update(lag, dt);
+        }
+        // Caught up with the newest frame and nothing moves: wait for sound.
+        let caught_up = newest.is_none_or(|(_, at)| target >= at);
+        self.still = still && caught_up;
+        if let Some(v) = self.visualizer.as_ref() {
+            // While still, the reader wakes the caller on the next sound.
+            v.quiet.store(self.still, Ordering::Release);
+            if self.still && !silent_frame(&v.latest().bars) && v.latest().seq != self.shown_seq {
+                // A frame came between the read and the flag.
+                self.still = false;
+                v.quiet.store(false, Ordering::Release);
+            }
+        }
+        self.due = Some(next_due(self.due, now));
         self.traced(now, 'L')
     }
 
     /// The shown bars, written to the `NIRU_CAVA_TRACE` file when set.
     fn traced(&mut self, now: Instant, state: char) -> &[f32] {
+        let shown = if self.glide_shown {
+            self.glide.shown()
+        } else {
+            self.spectrum.shown()
+        };
         if let Some(trace) = self.trace.as_mut() {
             let age = self.shown_at.map(|at| now.saturating_duration_since(at));
-            trace.frame(now, state, self.shown_seq, age, self.spectrum.shown());
+            trace.frame(now, state, self.shown_seq, age, shown);
         }
-        self.spectrum.shown()
+        shown
     }
 
     fn maintain(&mut self, now: Instant) {
@@ -818,6 +1318,18 @@ pub fn next_frame(last: Instant, shown: u64, latest: u64) -> Instant {
     }
 }
 
+/// The even repaint clock of the NIRUAUVI spectrum: one [`AUVI_FRAME`]
+/// after the last due time. A repaint before that (a full frame for some
+/// other reason) keeps the clock; one that fell a whole interval behind
+/// starts it again from now.
+pub fn next_due(due: Option<Instant>, now: Instant) -> Instant {
+    match due {
+        Some(due) if due > now + Duration::from_millis(2) => due,
+        Some(due) if due + AUVI_FRAME > now => due + AUVI_FRAME,
+        _ => now + AUVI_FRAME,
+    }
+}
+
 /// How long every bar must stay silent before the repaint stops.
 pub const SILENCE_AFTER: Duration = Duration::from_secs(2);
 /// The DPMS state is polled at most this often when the server cannot send
@@ -1025,19 +1537,29 @@ fn lighten(colour: u32, t: f32) -> u32 {
 
 /// Keep the visualizer recognisably part of the current NIRUX theme: dim low
 /// bars, focus-coloured mid bars, and a light focus peak for loud bars.
+/// The tiers meet in short blends (0.04 either side of 0.45 and 0.82), so a
+/// bar that hovers at a tier's edge changes its colour a little instead of
+/// flickering between two.
 fn bar_colour(pal: &Palette, value: f32) -> u32 {
+    const BLEND: f32 = 0.04;
     let led = lighten(pal.focus, 0.30);
     let led_dim = mix(led, mix(pal.background, pal.foreground, 0.065), 0.80);
-    if value > 0.82 {
-        lighten(pal.focus, 0.55)
-    } else if value > 0.45 {
-        pal.focus
+    let peak = lighten(pal.focus, 0.55);
+    let edge = |at: f32| ((value - (at - BLEND)) / (2.0 * BLEND)).clamp(0.0, 1.0);
+    if value >= 0.82 - BLEND {
+        mix(pal.focus, peak, edge(0.82))
+    } else if value > 0.45 - BLEND {
+        mix(led_dim, pal.focus, edge(0.45))
     } else {
         led_dim
     }
 }
 
 /// Paint one spectrum panel into the screen's backing pixmap.
+///
+/// The panel is painted up to 60 times a second, so the picture is built
+/// in a buffer kept between calls, a row at a time, and handed to the X
+/// server in the server's byte order without a per-pixel conversion.
 pub fn paint(
     surface: &impl Surface,
     pal: &Palette,
@@ -1047,89 +1569,108 @@ pub fn paint(
     height: u16,
     values: &[f32],
 ) -> super::Result<()> {
+    thread_local! {
+        static PIXELS: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
     let w = usize::from(width);
     let h = usize::from(height);
     if w == 0 || h == 0 {
         return Ok(());
     }
-    let mut pixels = vec![pal.background; w * h];
+    let order = surface.conn().setup().image_byte_order;
+    // Pixels as the server reads them: swapped once here when its byte
+    // order is not ours, so the buffer can go out as it is.
+    let native = if cfg!(target_endian = "little") {
+        ImageOrder::LSB_FIRST
+    } else {
+        ImageOrder::MSB_FIRST
+    };
+    let px = |c: u32| if order == native { c } else { c.swap_bytes() };
+    PIXELS.with(|cell| {
+        let mut pixels = cell.borrow_mut();
+        pixels.clear();
+        pixels.resize(w * h, px(pal.background));
+        draw_panel(&mut pixels, w, h, pal, values, px);
+        // SAFETY: u32 has no padding and u8 no alignment requirement; the
+        // slice covers exactly the vector's initialised pixels.
+        let bytes =
+            unsafe { std::slice::from_raw_parts(pixels.as_ptr().cast::<u8>(), pixels.len() * 4) };
+        surface.conn().put_image(
+            ImageFormat::Z_PIXMAP,
+            surface.back(),
+            surface.gc(),
+            width,
+            height,
+            x,
+            y,
+            0,
+            surface.depth(),
+            bytes,
+        )?;
+        Ok(())
+    })
+}
 
+/// The panel's pixels (background already filled): guides, baseline and
+/// bars. `px` puts a colour in the server's byte order.
+fn draw_panel(
+    pixels: &mut [u32],
+    w: usize,
+    h: usize,
+    pal: &Palette,
+    values: &[f32],
+    px: impl Fn(u32) -> u32,
+) {
     // Faint horizontal guides keep the panel readable even during silence.
-    let guide = mix(pal.border, pal.background, 0.60);
+    let guide = px(mix(pal.border, pal.background, 0.60));
     for numerator in 1..=3 {
         let row = h * numerator / 4;
         if row < h {
-            for pixel in &mut pixels[row * w..(row + 1) * w] {
-                *pixel = guide;
-            }
+            pixels[row * w..(row + 1) * w].fill(guide);
         }
     }
-    let baseline = mix(pal.focus, pal.background, 0.35);
-    for pixel in &mut pixels[(h - 1) * w..] {
-        *pixel = baseline;
-    }
+    pixels[(h - 1) * w..].fill(px(mix(pal.focus, pal.background, 0.35)));
 
     let count = values.len();
-    if count > 0 {
-        let gap = if w >= 600 { 2 } else { 1 };
-        let usable = w.saturating_sub(gap * count.saturating_sub(1));
-        let bar_width = (usable / count).max(1);
-        let used = bar_width * count + gap * count.saturating_sub(1);
-        let start = (w.saturating_sub(used)) / 2;
-        let max_bar = h.saturating_sub(4).max(1);
-        for (index, &value) in values.iter().enumerate() {
-            let value = value.clamp(0.0, 1.0);
-            if value <= 0.001 {
-                continue;
-            }
-            let bar_height = ((value * max_bar as f32).round() as usize).clamp(1, max_bar);
-            let left = start + index * (bar_width + gap);
-            let top = h - 2 - bar_height;
-            let colour = bar_colour(pal, value);
-            for row in top..h - 2 {
-                for column in left..left + bar_width {
-                    if bar_height > 4
-                        && row < top + 2
-                        && (column == left || column == left + bar_width - 1)
-                    {
-                        continue;
-                    }
-                    pixels[row * w + column] = colour;
+    if count == 0 {
+        return;
+    }
+    let gap = if w >= 600 { 2 } else { 1 };
+    let usable = w.saturating_sub(gap * count.saturating_sub(1));
+    let bar_width = (usable / count).max(1);
+    let used = bar_width * count + gap * count.saturating_sub(1);
+    let start = (w.saturating_sub(used)) / 2;
+    let max_bar = h.saturating_sub(4).max(1);
+    let cap = px(lighten(pal.focus, 0.20));
+    for (index, &value) in values.iter().enumerate() {
+        let value = value.clamp(0.0, 1.0);
+        if value <= 0.001 {
+            continue;
+        }
+        let bar_height = ((value * max_bar as f32).round() as usize).clamp(1, max_bar);
+        let left = start + index * (bar_width + gap);
+        let right = (left + bar_width).min(w);
+        if left >= right {
+            continue;
+        }
+        let top = h - 2 - bar_height;
+        let colour = px(bar_colour(pal, value));
+        for row in top..h - 2 {
+            let line = &mut pixels[row * w + left..row * w + right];
+            // Rounded shoulders: the two top rows skip their corners.
+            if bar_height > 4 && row < top + 2 {
+                let n = line.len();
+                if n > 2 {
+                    line[1..n - 1].fill(colour);
                 }
-            }
-            if value > 0.18 {
-                let cap = lighten(pal.focus, 0.20);
-                for column in left..left + bar_width {
-                    if top < h {
-                        pixels[top * w + column] = cap;
-                    }
-                }
+            } else {
+                line.fill(colour);
             }
         }
-    }
-
-    let order = surface.conn().setup().image_byte_order;
-    let mut bytes = Vec::with_capacity(w * h * 4);
-    for pixel in pixels {
-        if order == ImageOrder::MSB_FIRST {
-            bytes.extend_from_slice(&pixel.to_be_bytes());
-        } else {
-            bytes.extend_from_slice(&pixel.to_le_bytes());
+        if value > 0.18 {
+            pixels[top * w + left..top * w + right].fill(cap);
         }
     }
-    surface.conn().put_image(
-        ImageFormat::Z_PIXMAP,
-        surface.back(),
-        surface.gc(),
-        width,
-        height,
-        x,
-        y,
-        0,
-        surface.depth(),
-        &bytes,
-    )?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -1226,6 +1767,195 @@ mod tests {
             }
         }
         assert_eq!(painted, (1..=300).collect::<Vec<u64>>());
+    }
+
+    fn frame(v: f32) -> [f32; BARS] {
+        [v; BARS]
+    }
+
+    #[test]
+    fn smoothing_parses_and_defaults_to_calm() {
+        assert_eq!(Smoothing::parse("calm"), Some(Smoothing::Calm));
+        assert_eq!(Smoothing::parse(" Balanced "), Some(Smoothing::Balanced));
+        assert_eq!(Smoothing::parse("DIRECT"), Some(Smoothing::Direct));
+        assert_eq!(Smoothing::parse("smooth"), None);
+        for s in [Smoothing::Calm, Smoothing::Balanced, Smoothing::Direct] {
+            assert_eq!(Smoothing::parse(s.as_str()), Some(s));
+        }
+        assert_eq!(smoothing(), Smoothing::Calm);
+    }
+
+    /// The sound server hands over audio in blocks: some frames carry no
+    /// new audio and the next one twice as much. On the audio time line the
+    /// duplicate disappears and the picture moves evenly.
+    #[test]
+    fn history_interpolates_on_capture_time_and_drops_duplicates() {
+        let t0 = Instant::now();
+        let ms = |n: u64| Duration::from_millis(n);
+        let mut h = History::default();
+        // Captured at 0, 0 (no new audio), 33, 50 ms.
+        h.push(t0 + ms(2), 1_000, Some(ms(2)), frame(0.0));
+        h.push(t0 + ms(18), 1_000, Some(ms(18)), frame(0.1));
+        h.push(t0 + ms(34), 34_001_000, Some(ms(1)), frame(0.6));
+        h.push(t0 + ms(51), 51_001_000, Some(ms(1)), frame(0.8));
+        assert_eq!(h.frames.len(), 3, "the duplicate replaced its twin");
+        let mut out = [0.0; BARS];
+        assert!(h.at(t0 + ms(11), &mut out));
+        // Between 0.1 at 0 ms and 0.6 at 33 ms.
+        assert!(
+            (out[0] - (0.1 + 0.5 * 11.0 / 33.0)).abs() < 1e-3,
+            "{}",
+            out[0]
+        );
+        h.at(t0 + ms(40), &mut out);
+        assert!(
+            (out[0] - (0.6 + 0.2 * 7.0 / 17.0)).abs() < 1e-3,
+            "{}",
+            out[0]
+        );
+        // Past the newest: held; before the oldest: the oldest.
+        h.at(t0 + ms(90), &mut out);
+        assert_eq!(out[0], 0.8);
+        h.at(t0, &mut out);
+        assert_eq!(out[0], 0.1);
+        // The silent frame has no capture time and never goes back in time.
+        h.push(t0 + ms(52), 0, None, frame(0.0));
+        assert!(h.newest().unwrap().at >= t0 + ms(50));
+        for _ in 0..40 {
+            h.push(t0 + ms(60), 0, None, frame(0.0));
+        }
+        assert_eq!(h.frames.len(), HISTORY);
+    }
+
+    #[test]
+    fn the_delay_covers_the_largest_recent_lag_and_drifts_down_slowly() {
+        let mut d = Delay::new();
+        d.update(Some(Duration::from_millis(1)), 0.016);
+        let first = d.get();
+        assert!(first < Duration::from_millis(6), "starts small: {first:?}");
+        d.update(Some(Duration::from_millis(9)), 0.016);
+        assert!(d.get() >= Duration::from_millis(12));
+        for _ in 0..60 {
+            d.update(Some(Duration::from_millis(1)), 1.0 / 60.0);
+        }
+        let later = d.get();
+        assert!(
+            later < Duration::from_millis(12) && later > Duration::from_millis(11),
+            "{later:?}"
+        );
+        d.update(Some(Duration::from_secs(1)), 0.016);
+        assert!(d.get() <= Duration::from_millis(60), "capped");
+    }
+
+    #[test]
+    fn the_glide_rises_fast_falls_with_gravity_and_comes_to_rest() {
+        for s in [Smoothing::Calm, Smoothing::Balanced, Smoothing::Direct] {
+            let mut g = Glide::new(s.motion());
+            // A beat: from nothing to 0.8 in one frame reaches most of it
+            // within 40 ms whatever the smoothing.
+            let mut t = 0.0;
+            while t < 0.040 {
+                g.step(&frame(0.8), 1.0 / 60.0);
+                t += 1.0 / 60.0;
+            }
+            assert!(g.shown()[10] > 0.6, "{s:?}: {}", g.shown()[10]);
+            for _ in 0..60 {
+                g.step(&frame(0.8), 1.0 / 60.0);
+            }
+            assert!((g.shown()[10] - 0.8).abs() < 0.01);
+            // Silence: the fall speeds up and the bars come to rest.
+            let mut prev = g.shown()[10];
+            let mut steps = Vec::new();
+            let mut n = 0;
+            while !g.step(&frame(0.0), 1.0 / 60.0) {
+                steps.push(prev - g.shown()[10]);
+                prev = g.shown()[10];
+                n += 1;
+                assert!(n < 240, "{s:?} settles");
+            }
+            assert_eq!(g.shown()[10], 0.0);
+            assert!(steps.len() > 4);
+            assert!(steps[3] > steps[1], "{s:?} accelerates: {steps:?}");
+        }
+    }
+
+    /// Flicker of the analysis (small changes every frame) moves the calm
+    /// bars much less than direct ones; a big change still gets through.
+    #[test]
+    fn calm_settles_flicker_but_not_beats() {
+        // Noise of +-0.12 around 0.5 in every band, a new value every
+        // frame; the motion's jerk (second differences) over two seconds.
+        let flicker = |s: Smoothing| {
+            let mut g = Glide::new(s.motion());
+            let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+            let mut jerk = 0.0;
+            let (mut a, mut b) = (0.0, 0.0);
+            for k in 0..240 {
+                let mut f = [0.0; BARS];
+                for v in f.iter_mut() {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    *v = 0.5 + 0.24 * ((seed >> 40) as f32 / (1u64 << 24) as f32 - 0.5);
+                }
+                g.step(&f, 1.0 / 60.0);
+                let c = g.shown()[5];
+                if k > 120 {
+                    jerk += (c - 2.0 * b + a).abs();
+                }
+                (a, b) = (b, c);
+            }
+            jerk
+        };
+        let calm = flicker(Smoothing::Calm);
+        let direct = flicker(Smoothing::Direct);
+        assert!(calm < direct / 4.0, "calm {calm} direct {direct}");
+        let mut g = Glide::new(Smoothing::Calm.motion());
+        for _ in 0..60 {
+            g.step(&frame(0.2), 1.0 / 60.0);
+        }
+        for _ in 0..3 {
+            g.step(&frame(0.9), 1.0 / 60.0);
+        }
+        assert!(g.shown()[5] > 0.65, "{}", g.shown()[5]);
+    }
+
+    #[test]
+    fn the_glide_moves_the_same_at_any_repaint_rate() {
+        let run = |fps: f32| {
+            let mut g = Glide::new(Smoothing::Calm.motion());
+            for _ in 0..(fps as usize / 2) {
+                g.step(&frame(0.7), 1.0 / fps);
+            }
+            for _ in 0..(fps as usize / 5) {
+                g.step(&frame(0.1), 1.0 / fps);
+            }
+            g.shown()[0]
+        };
+        assert!(
+            (run(60.0) - run(25.0)).abs() < 0.04,
+            "{} {}",
+            run(60.0),
+            run(25.0)
+        );
+    }
+
+    #[test]
+    fn the_repaint_clock_is_even_and_restarts_when_far_behind() {
+        let t0 = Instant::now();
+        let first = next_due(None, t0);
+        assert_eq!(first, t0 + AUVI_FRAME);
+        // A repaint 1 ms late keeps the clock.
+        let second = next_due(Some(first), first + Duration::from_millis(1));
+        assert_eq!(second, first + AUVI_FRAME);
+        // An extra repaint before the due time keeps it too.
+        assert_eq!(
+            next_due(Some(second), first + Duration::from_millis(3)),
+            second
+        );
+        // A long stall starts the clock again.
+        let late = second + Duration::from_millis(100);
+        assert_eq!(next_due(Some(second), late), late + AUVI_FRAME);
     }
 
     #[test]

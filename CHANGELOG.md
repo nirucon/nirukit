@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.9.0 (2026-12-10)
+
+Additive. The NIRUAUVI spectrum of NIRULOCK and NIRUSCREENSAVER moves as
+smoothly as CAVA's did, with less than half the delay.
+
+- NIRUAUVI frames come at 60 fps (was 30) and the spectrum is painted on an
+  even 60 fps clock of its own while music plays (`Cava::next_frame`),
+  instead of whenever a frame arrives. Frames are placed on the audio time
+  line by their capture time: the sound server hands over audio in blocks
+  that do not match the frame rate, so some frames held no new audio and
+  the next twice as much. Duplicates are dropped and the heights are
+  interpolated between the frames around the shown moment, a few
+  milliseconds behind the newest sound.
+- `retro::cava::Smoothing` (`calm`, `balanced`, `direct`) with
+  `set_smoothing` and `smoothing`, and `Glide`, the motion: a light blur
+  with the neighbouring bars, an adaptive settle (a beat passes at once, the
+  flicker of the analysis drifts), a 12 ms attack and a gravity fall. The
+  NIRUAUVI path had only the attack/release easing on near-raw frames,
+  without CAVA's own noise reduction: frame to frame it moved eight times
+  as much as CAVA. Measured in a private PipeWire with the same music-like
+  signal: `calm` (default) jerk 0.0026 against CAVA's 0.0045 and the old
+  path's 0.038, a beat shown after 40 ms (CAVA 88 ms), frame interval
+  deviation p95 0.10 ms (CAVA 0.50 ms). CAVA keeps its own smoothing.
+- The reader no longer wakes the caller for every frame, only for the first
+  sound after a pause; when nothing moves and no new frame has come the
+  clock stops. Silence still costs no repaints.
+- `paint` builds the panel in a buffer kept between calls, a row at a time,
+  and hands it to the X server without a per-pixel conversion: the lock's
+  CPU at 60 fps is lower than it was at 30 (4.3 % against 5.5 % of one core,
+  `ascii-cava` at 1920x1080).
+- The bar colour tiers blend over 0.08 of the height, so a bar at a tier's
+  edge no longer flickers between two colours.
+- `NIRU_CAVA_TRACE` starts with `# monotonic_ns N`, the CLOCK_MONOTONIC
+  time of its zero.
+
 ## 0.8.0 (2026-12-10)
 
 Additive. With the `retro` feature the spectrum of NIRULOCK and
