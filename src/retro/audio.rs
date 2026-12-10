@@ -158,6 +158,9 @@ struct Shared {
     other: AtomicI64,
     /// Processes whose streams are not "other audio" (the lock's own player).
     excluded: Mutex<Vec<u32>>,
+    /// More excluded processes, set apart from the pause music's (a
+    /// layout's own short sounds, [`Exclusions::set_extra`]).
+    extra: Mutex<Vec<u32>>,
     /// The exclusions changed: list the streams again.
     requery: AtomicBool,
     /// Forget the gate's decision: judge the mix afresh.
@@ -184,6 +187,7 @@ impl Audio {
             heard: AtomicU8::new(Heard::Listening as u8),
             other: AtomicI64::new(-1),
             excluded: Mutex::new(Vec::new()),
+            extra: Mutex::new(Vec::new()),
             requery: AtomicBool::new(false),
             rearm: AtomicBool::new(false),
             enabled: AtomicBool::new(true),
@@ -261,6 +265,20 @@ pub struct Exclusions {
 }
 
 impl Exclusions {
+    /// The processes of a layout's own sounds, kept apart from [`set`]'s
+    /// (the pause music's), which replaces only its own list.
+    ///
+    /// [`set`]: Exclusions::set
+    pub fn set_extra(&self, pids: &[u32]) {
+        if let Ok(mut extra) = self.shared.extra.lock() {
+            if extra.as_slice() == pids {
+                return;
+            }
+            *extra = pids.to_vec();
+        }
+        self.requery();
+    }
+
     pub fn set(&self, pids: &[u32]) {
         if let Ok(mut excluded) = self.shared.excluded.lock() {
             if excluded.as_slice() == pids {
@@ -268,6 +286,10 @@ impl Exclusions {
             }
             *excluded = pids.to_vec();
         }
+        self.requery();
+    }
+
+    fn requery(&self) {
         self.shared.requery.store(true, Ordering::Release);
         let wakeup = self.shared.wakeup.lock().ok().and_then(|w| *w);
         if let (Some(wakeup), Ok(mainloop)) = (wakeup, self.shared.mainloop.lock()) {
@@ -754,6 +776,9 @@ unsafe fn connection(pa: &Pulse, shared: &Shared, name: &str, wake: &mut Option<
             if session.dirty && !session.querying {
                 if let Ok(excluded) = shared.excluded.lock() {
                     session.excluded.clone_from(&excluded);
+                }
+                if let Ok(extra) = shared.extra.lock() {
+                    session.excluded.extend_from_slice(&extra);
                 }
             }
             if session.dirty {

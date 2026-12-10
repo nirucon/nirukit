@@ -33,6 +33,7 @@ pub mod board;
 pub mod cava;
 pub mod hifi;
 pub mod levels;
+pub mod media;
 pub mod music;
 pub mod noir;
 pub mod paint;

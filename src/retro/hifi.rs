@@ -54,7 +54,7 @@ const KEYS_Y: (f32, f32) = (676.0, 742.0);
 const KEYS_X: (f32, f32) = (600.0, 936.0);
 const KEY_COUNT: usize = 6;
 const PLAY_KEY: usize = 1;
-const PLAY_LAMP: (f32, f32) = (900.0, 500.0);
+const PLAY_LAMP: (f32, f32) = (950.0, 500.0);
 
 /// Tape speed in reel turns a second at the hub (spin is faster on the
 /// emptier reel): the take-up hub turns about this fast.
@@ -348,15 +348,45 @@ impl Scene {
         self.px((LABEL.0 + 8.0, LABEL.1 + 52.0, LABEL.2 - 8.0, LABEL.3 - 4.0))
     }
 
+    /// The face a needle moving from `old` to `new` touches, in bands of
+    /// rows: each band only as wide as the two needles (and the shadow)
+    /// are there, so a moving needle redraws and uploads a thin strip,
+    /// not the box around it.
+    fn needle_bands(&self, m: usize, old: u16, new: u16) -> Vec<Rect> {
+        let whole = paint::union(self.needle_box(m, old), self.needle_box(m, new));
+        let band = (16.0 * self.s).max(8.0) as i32;
+        let pad = 6.0 * self.s + 3.0 + 3.2 * self.s;
+        let lines = [self.needle_tip(m, old), self.needle_tip(m, new)];
+        let mut out = Vec::new();
+        let mut y = whole.1;
+        while y < whole.1 + whole.3 {
+            let y1 = (y + band).min(whole.1 + whole.3);
+            let (mut x0, mut x1) = (f32::MAX, f32::MIN);
+            for (a, b) in lines {
+                // Where the needle crosses the band's top and bottom.
+                for yy in [y as f32 - pad, y1 as f32 + pad] {
+                    let t = ((yy - a.1) / (b.1 - a.1)).clamp(0.0, 1.0);
+                    let x = a.0 + (b.0 - a.0) * t;
+                    x0 = x0.min(x);
+                    x1 = x1.max(x);
+                }
+            }
+            let r = ((x0 - pad).floor() as i32, y, (x1 - x0 + 2.0 * pad).ceil() as i32 + 1, y1 - y);
+            let r = paint::clip((r.0 - whole.0, r.1 - whole.1, r.2, r.3), whole.2, whole.3);
+            if r.2 > 0 && r.3 > 0 {
+                out.push((r.0 + whole.0, r.1 + whole.1, r.2, r.3));
+            }
+            y = y1;
+        }
+        out
+    }
+
     /// The parts that differ between `old` and `new`.
     pub fn changes(&self, old: &Look, new: &Look) -> Vec<Rect> {
         let mut out = Vec::new();
         for m in 0..2 {
             if old.needles[m] != new.needles[m] {
-                out.push(paint::union(
-                    self.needle_box(m, old.needles[m]),
-                    self.needle_box(m, new.needles[m]),
-                ));
+                out.extend(self.needle_bands(m, old.needles[m], new.needles[m]));
             }
             if old.lamps[m] != new.lamps[m] || old.wrong != new.wrong {
                 out.push(self.lamp_box(LAMPS[m]));
@@ -432,6 +462,12 @@ impl Scene {
             let (a, b) = self.needle_tip(m, look.needles[m]);
             let meter = &self.meters[m];
             let width = (2.4 * s).max(1.2);
+            // Pixels farther than this from the needle's line see neither
+            // the needle nor its shadow.
+            let reach = 3.2 * s * 1.2 + width * 2.2 + 2.5 * s + 2.0;
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let len = (dx * dx + dy * dy).sqrt().max(1e-3);
+            let (nx, ny) = (-dy / len, dx / len);
             for y in 0..tile.h {
                 let sy = at.1 + y;
                 if sy < face.1 || sy >= face.1 + face.3 {
@@ -445,6 +481,12 @@ impl Scene {
                     let fi = ((sy - face.1) * face.2 + (sx - face.0)) as usize;
                     let lit = meter.face.px[fi];
                     let (fx, fy) = (sx as f32 + 0.5, sy as f32 + 0.5);
+                    if ((fx - a.0) * nx + (fy - a.1) * ny).abs() > reach || fy > a.1 + reach {
+                        let over = meter.alpha[fi];
+                        tile.px[(y * tile.w + x) as usize] =
+                            if over > 0.0 { mix(lit, meter.over.px[fi], over) } else { lit };
+                        continue;
+                    }
                     // The needle's shadow on the face, a little right and down.
                     let off = 3.2 * s;
                     let sh = sd_taper(fx - off, fy - off * 0.6, a, b, width * 2.2, width * 1.2);
@@ -1190,9 +1232,21 @@ mod tests {
         let mut b = a.clone();
         b.needles[0] = 2000;
         let rects = scene.update(&b);
-        assert_eq!(rects.len(), 1);
+        assert!(!rects.is_empty());
         let area: i32 = rects.iter().map(|r| r.2 * r.3).sum();
         assert!(area < scene.w * scene.h / 8, "{rects:?}");
+        // A small move redraws a thin strip, and the picture is the same
+        // as one drawn whole.
+        let mut c = b.clone();
+        c.needles[0] = 2100;
+        let rects = scene.update(&c);
+        let area: i32 = rects.iter().map(|r| r.2 * r.3).sum();
+        let face = scene.meters[0].rect;
+        assert!(area < face.2 * face.3 / 3, "{area} of {}", face.2 * face.3);
+        let mut whole = Scene::new(0.6, colours(), &font);
+        whole.update(&c);
+        assert_eq!(scene.picture(), whole.picture());
+        scene.update(&b);
         // The needle darkens the face where it lies.
         let (pivot, tip) = scene.needle_tip(0, 2000);
         let mid = (pivot.0 + (tip.0 - pivot.0) * 0.6, pivot.1 + (tip.1 - pivot.1) * 0.6);

@@ -147,7 +147,7 @@ impl Scene {
             ink: Vec::new(),
             grain: grain_table(),
             toned: Vec::new(),
-            font: font.at_size((21.0 * s).max(7.0)),
+            font: font.at_size((25.0 * s).max(7.0)),
             typed: Vec::new(),
             inked: 0,
             quote_start: 0.0,
@@ -245,7 +245,7 @@ impl Scene {
                     }
                 }
                 // The hotel sign's dark board.
-                let (sx, sy0, sy1) = (gx1 - 80.0, gy0 + 236.0, gy0 + 452.0);
+                let (sx, sy0, sy1) = (gx1 - 80.0, gy0 + 296.0, gy0 + 512.0);
                 if (ux - sx).abs() < 20.0 && uy > sy0 && uy < sy1 {
                     v = 10.0;
                 }
@@ -261,7 +261,7 @@ impl Scene {
             let t = ch.to_string();
             let cw = f32::from(sign_font.width(&t));
             let x = (WINDOW.2 - 80.0) * s - cw / 2.0;
-            let y = ((WINDOW.1 + 282.0 + k as f32 * 40.0) * s) as i32;
+            let y = ((WINDOW.1 + 342.0 + k as f32 * 40.0) * s) as i32;
             sign_font.blend_into(&mut letters, w, x, y, &t, 0xffffff, 1.0, 0.0);
         }
         let mut glow: Vec<f32> = letters.iter().map(|p| (p & 255) as f32).collect();
@@ -342,14 +342,27 @@ impl Scene {
                         room[i] = 30.0;
                     }
                 }
-                // A tumbler: its edges catch the light.
-                let (gx, gw, gt) = (430.0, 20.0, DESK_Y - 40.0);
-                if uy > gt && uy < DESK_Y && (ux - gx).abs() < gw {
-                    let edge = gw - (ux - gx).abs();
-                    room[i] = if edge < 2.2 { 70.0 } else if uy > DESK_Y - 20.0 { 30.0 } else { 14.0 };
-                    if (uy - (DESK_Y - 20.0)).abs() < 1.2 {
-                        room[i] = 80.0;
+                // A tumbler with a finger of whisky: the glass catches
+                // the light at its edges and rim, the drink glows.
+                let (gx, gw, gt) = (430.0, 19.0, DESK_Y - 44.0);
+                let half = gw - (uy - gt) * 0.07;
+                if uy > gt && uy < DESK_Y && (ux - gx).abs() < half {
+                    let edge = half - (ux - gx).abs();
+                    let drink = uy > DESK_Y - 20.0;
+                    room[i] = if edge < 2.0 {
+                        64.0
+                    } else if drink {
+                        44.0 + 18.0 * (1.0 - (ux - gx).abs() / half)
+                    } else {
+                        24.0 + 8.0 * (1.0 - (ux - gx).abs() / half)
+                    };
+                    if (uy - (DESK_Y - 20.0)).abs() < 1.0 || uy > DESK_Y - 4.0 {
+                        room[i] = 78.0;
                     }
+                    if uy < gt + 2.0 {
+                        room[i] = 70.0;
+                    }
+                    self.wall[i] = 0;
                 }
             }
         }
@@ -436,7 +449,7 @@ impl Scene {
             let pad = cols.saturating_sub(tag.chars().count());
             rows.push(format!("{}{tag}", " ".repeat(pad)));
         }
-        let line_h = 31.0 * s;
+        let line_h = 36.0 * s;
         let max_rows = (((TEXT.3 - TEXT.1) * s) / line_h).floor() as usize;
         rows.truncate(max_rows.max(1));
         // The typing rhythm: uneven, slower after a space or a stop, and a
@@ -601,9 +614,9 @@ impl Scene {
         if sign < 1.0 {
             let (x0, y0, x1, y1) = (
                 (((WINDOW.2 - 120.0) * s) as i32).clamp(0, w),
-                (((WINDOW.1 + 200.0) * s) as i32).clamp(0, h),
+                (((WINDOW.1 + 290.0) * s) as i32).clamp(0, h),
                 (((WINDOW.2 - 30.0) * s) as i32).clamp(0, w),
-                (((WINDOW.1 + 490.0) * s) as i32).clamp(0, h),
+                (((WINDOW.1 + 520.0) * s) as i32).clamp(0, h),
             );
             let k = (0.75 + 0.25 * sign) * 256.0;
             for y in y0..y1 {

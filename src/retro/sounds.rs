@@ -49,11 +49,11 @@ impl Noise {
     }
 }
 
-/// Rain on a window, 12 seconds that loop without a seam: a soft wash of
+/// Rain on a window, 24 seconds that loop without a seam: a soft wash of
 /// filtered noise, drops ticking on the glass, now and then a heavier drip
 /// from the sill. Quiet: about -30 dBFS RMS.
 pub fn rain() -> Vec<u8> {
-    let n = (RATE * 12) as usize;
+    let n = (RATE * 24) as usize;
     let mut chans = [vec![0f32; n], vec![0f32; n]];
     for (c, out) in chans.iter_mut().enumerate() {
         let mut noise = Noise(0x9e37_79b9 ^ (c as u32 * 7919 + 1));
@@ -72,7 +72,7 @@ pub fn rain() -> Vec<u8> {
         }
         // Drops: short resonant ticks of random pitch and loudness.
         let mut pick = Noise(0x1234_5678 ^ (c as u32 * 104_729 + 3));
-        let drops = 12 * 26;
+        let drops = 24 * 26;
         for _ in 0..drops {
             let at = ((pick.next() * 0.5 + 0.5) * n as f32) as usize;
             let f = 1800.0 + (pick.next() * 0.5 + 0.5) * 3600.0;
@@ -86,7 +86,7 @@ pub fn rain() -> Vec<u8> {
             }
         }
         // Heavier drips from the sill, lower and rounder, a few a loop.
-        for _ in 0..5 {
+        for _ in 0..10 {
             let at = ((pick.next() * 0.5 + 0.5) * n as f32) as usize;
             let f0 = 520.0 + (pick.next() * 0.5 + 0.5) * 380.0;
             let len = (0.09 * RATE as f32) as usize;
@@ -157,6 +157,30 @@ pub fn file(name: &str, bytes: impl FnOnce() -> Vec<u8>) -> Option<PathBuf> {
     Some(path)
 }
 
+/// Play `path` once with the first audio player found (`pw-play` first),
+/// without output; the player dies with the caller. Its stream carries
+/// the player's process id, so the audio detector can leave it out
+/// ([`super::audio::Exclusions::set_extra`]).
+pub fn play_once(players: &super::music::Players, path: &std::path::Path) -> Option<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    let (player, program) = players.audio.first()?.clone();
+    let (prog, args) = super::music::audio_command(player, &program, path);
+    let mut command = std::process::Command::new(prog);
+    command
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    // SAFETY: prctl is async-signal-safe and touches no Rust state.
+    unsafe {
+        command.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM, 0, 0, 0);
+            Ok(())
+        });
+    }
+    command.spawn().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,7 +194,7 @@ mod tests {
     fn rain_is_quiet_and_loops() {
         let r = rain();
         assert_eq!(&r[..4], b"RIFF");
-        assert_eq!(r.len(), 44 + RATE as usize * 12 * 4);
+        assert_eq!(r.len(), 44 + RATE as usize * 24 * 4);
         let db = 20.0 * rms(&r).log10();
         assert!((-38.0..-22.0).contains(&db), "{db}");
         // No click at the seam: the last and first samples are close.
