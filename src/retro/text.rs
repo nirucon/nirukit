@@ -145,20 +145,41 @@ impl TextRenderer {
     /// wide as [`TextRenderer::width`] says; rounding every advance up made
     /// long lines drift right of their measured centre.
     fn pens(&self, text: &str) -> Vec<(char, i32)> {
+        text.chars().zip(self.pen_offsets(text)).collect()
+    }
+
+    /// Where the pen stands before each character of `text` and after the
+    /// last one: `text.chars().count() + 1` positions in whole pixels,
+    /// relative to the start of the line. These are exactly the positions
+    /// [`TextRenderer::draw_left`] draws at, so one character drawn alone at
+    /// `left + pens[i]` lands on the same pixels as when the whole line is
+    /// drawn from `left`. Code that types a line one character at a time,
+    /// or puts a cursor in a column, must place cells with these, never with
+    /// a column times [`TextRenderer::width`] of one character (that rounds
+    /// every advance up and drifts right along the line).
+    pub fn pen_offsets(&self, text: &str) -> Vec<i32> {
         let scaled = self.font.as_scaled(ab_glyph::PxScale::from(self.size));
         let mut pen = 0.0f32;
         let mut previous = None;
-        let mut out = Vec::with_capacity(text.len());
+        let mut out = Vec::with_capacity(text.len() + 1);
         for ch in text.chars() {
             let id = self.font.glyph_id(ch);
             if let Some(previous) = previous {
                 pen += scaled.kern(previous, id);
             }
-            out.push((ch, pen.round() as i32));
+            out.push(pen.round() as i32);
             pen += scaled.h_advance(id);
             previous = Some(id);
         }
+        out.push(pen.round() as i32);
         out
+    }
+
+    /// The pen before character `index` of `text` (after the last one when
+    /// `index` is the length or more), as in [`TextRenderer::pen_offsets`].
+    pub fn pen_x(&self, text: &str, index: usize) -> i32 {
+        let pens = self.pen_offsets(text);
+        pens[index.min(pens.len() - 1)]
     }
 
     /// Width of a string, using the font's advances and kerning.
@@ -417,6 +438,45 @@ fn mix(a: u32, b: u32, t: f32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MONO: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
+
+    /// A renderer without an X server (the byte order only matters on
+    /// upload). None when the test font is not installed.
+    fn renderer(size: f32) -> Option<TextRenderer> {
+        let bytes = std::fs::read(MONO).ok()?;
+        Some(TextRenderer {
+            font: ab_glyph::FontArc::try_from_vec(bytes).ok()?,
+            size,
+            line_height: 0,
+            masks: std::collections::HashMap::new(),
+            image_byte_order: ImageOrder::LSB_FIRST,
+        })
+    }
+
+    #[test]
+    fn pen_offsets_are_the_positions_a_whole_line_is_drawn_at() {
+        let Some(r) = renderer(37.7) else {
+            eprintln!("skipped: {MONO} is not installed");
+            return;
+        };
+        let row = "##    ##  ####  #######   ##    ##  ##    ##";
+        let pens = r.pen_offsets(row);
+        assert_eq!(pens.len(), row.chars().count() + 1);
+        let drawn: Vec<i32> = r.pens(row).into_iter().map(|(_, p)| p).collect();
+        assert_eq!(&pens[..pens.len() - 1], drawn.as_slice());
+        // A prefix has the same pens: typing a row and drawing it agree.
+        assert_eq!(r.pen_offsets(&row[..9])[..9], pens[..9]);
+        // The end is the measured width, give or take the rounding.
+        assert!((i32::from(r.width(row)) - pens[pens.len() - 1]).abs() <= 1);
+        // A column times the rounded-up width of one `#` drifts right; the
+        // pens do not.
+        let ceiled = i32::from(r.width("#")) * 43;
+        assert!(ceiled > pens[43], "{ceiled} vs {}", pens[43]);
+        assert_eq!(r.pen_x(row, 43), pens[43]);
+        assert_eq!(r.pen_x(row, 999), pens[44]);
+        assert_eq!(r.pen_offsets(""), vec![0]);
+    }
 
     #[test]
     fn split_channels() {

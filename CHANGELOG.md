@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.1 (2026-12-11)
+
+Additive. One source of truth for where characters sit on a line.
+
+- `retro::text::TextRenderer::pen_offsets` and `pen_x`: the whole-pixel pen
+  position before each character of a line (and after the last), exactly
+  where `draw_left` draws it. A program that types a line one character at
+  a time, or puts a cursor in a column, places cells with these, so a cell
+  drawn alone and the whole line drawn at once land on the same pixels.
+  Placing column `c` at `c * width("#")` rounds every advance up and drifted
+  up to a character to the right on a long line (the NIRUX ascii banner in
+  NIRULOCK after a repaint during the typing).
+- The private `pens` used by every draw call now derives from `pen_offsets`.
+
 ## 0.10.0 (2026-12-10)
 
 Additive. Three scenes shared by NIRULOCK 0.42.0 and NIRUSCREENSAVER 0.25.0.
