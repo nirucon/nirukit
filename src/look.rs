@@ -3,7 +3,10 @@
 //! for each, so every app looks and reads the same.
 //!
 //! - Fonts: [`MONO_PATTERN`] (the suite's monospace font, what
-//!   [`Text::new`] loads) and [`SANS_PATTERN`] ([`sans`]).
+//!   [`Text::new`] loads), [`SANS_PATTERN`] ([`sans`]) and the runes
+//!   ([`runes`]). Nirufont first, the fonts the suite used before it after,
+//!   so a computer without Nirufont still draws text. The icons are
+//!   [`crate::icons`] (the `nirufont-icons` map).
 //! - Scale: [`scale`] is the HiDPI factor of every dimension: `NIRU_UI_SCALE`
 //!   (0.75 to 2.5, `1` turns it off), else `ui_scale` in
 //!   `~/.config/niruwm/appearance.toml` (a number, or `"auto"` for the
@@ -37,7 +40,11 @@ pub const MONO_FILES: &[&str] = &[
     "/usr/share/fonts/dejavu/DejaVuSansMono.ttf",
 ];
 /// The suite's sans-serif font, for running text that is not code.
-pub const SANS_PATTERN: &str = "Inter,Noto Sans,DejaVu Sans:style=Regular";
+pub const SANS_PATTERN: &str = "Nirufont Sans,Inter,Noto Sans,DejaVu Sans:style=Regular";
+/// The runes for display sizes (lock screens): Nirufont Elderfuthark Carved.
+pub const RUNES_CARVED_PATTERN: &str = "Nirufont Elderfuthark Carved:style=Regular";
+/// The runes for interface sizes: Nirufont Elderfuthark Line.
+pub const RUNES_LINE_PATTERN: &str = "Nirufont Elderfuthark Line:style=Regular";
 /// Files tried when `fc-match` finds no sans-serif font.
 pub const SANS_FILES: &[&str] = &[
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -54,6 +61,26 @@ pub fn mono() -> Result<Text, String> {
 /// The suite's sans-serif font.
 pub fn sans() -> Result<Text, String> {
     Text::matching(SANS_PATTERN, SANS_FILES)
+}
+
+/// A Nirufont Elderfuthark style (Carved for display sizes, Line for small
+/// ones), or `None` when it is not installed: the caller then shows the
+/// transliteration instead. Only a font that really has the Elder Futhark
+/// (U+16A0 to U+16EA) counts, since fc-match always answers with something.
+pub fn runes(carved: bool) -> Option<Text> {
+    let pattern = if carved {
+        RUNES_CARVED_PATTERN
+    } else {
+        RUNES_LINE_PATTERN
+    };
+    let t = Text::matching(pattern, &[]).ok()?.without_symbols();
+    ('\u{16A0}'..='\u{16EA}').all(|c| t.covers(c)).then_some(t)
+}
+
+/// True when Nirufont (Mono with its icons) is installed and is the suite's
+/// monospace: the apps then use the Nirufont icons, else their old glyphs.
+pub fn nirufont() -> bool {
+    mono().map(|t| t.is_nirufont()).unwrap_or(false)
 }
 
 // ------------------------------------------------------------------ scale

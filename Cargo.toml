@@ -1,6 +1,6 @@
 [package]
 name = "nirukit"
-version = "0.10.1"
+version = "0.11.0"
 edition = "2021"
 rust-version = "1.85"
 description = "The shared X11 toolkit of the NIRUX GUI apps"
@@ -12,6 +12,8 @@ publish = false
 x11rb = { version = "0.13", features = ["shm", "randr", "shape"] }
 ab_glyph = "0.2"
 libc = "0.2"
+# The Nirufont icon map (re-exported as nirukit::icons).
+nirufont-icons = { git = "https://github.com/nirucon/nirufont", tag = "v0.1.0" }
 toml = { version = "0.8", optional = true }
 # The retro spectrum's NIRUAUVI source: the frame client only (no FFT, no
 # libpulse; the service is the niruauvi program).

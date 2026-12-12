@@ -74,6 +74,11 @@ pub struct Text {
     ascii: Vec<Ascii>,
     font: FontArc,
     fallback: Option<Option<FontArc>>,
+    /// Nirufont Icons, for an icon (Supplementary Private Use Area-B) the
+    /// main font lacks: a user's own monospace, or the old fonts when
+    /// Nirufont is not installed. Loaded at the first such icon; `Some(None)`
+    /// when no installed font has the icons.
+    icons: Option<Option<FontArc>>,
     /// The fc-match pattern and files of the fallback font
     /// ([`Text::with_symbols`]); `None` is the suite's symbol fonts.
     symbols: Option<(String, Vec<String>)>,
@@ -120,6 +125,7 @@ impl Text {
         Ok(Self {
             font: load_font(font_path, MONO)?,
             fallback: None,
+            icons: None,
             symbols: None,
             ascii: Vec::new(),
             masks: Map::default(),
@@ -136,6 +142,7 @@ impl Text {
         Ok(Self {
             font: load_font_from(None, pattern, files)?,
             fallback: None,
+            icons: None,
             symbols: None,
             ascii: Vec::new(),
             masks: Map::default(),
@@ -165,6 +172,7 @@ impl Text {
     pub fn without_symbols(mut self) -> Self {
         self.symbols = None;
         self.fallback = Some(None);
+        self.icons = Some(None);
         self
     }
 
@@ -224,6 +232,24 @@ impl Text {
     /// text on a font without it.
     pub fn has(&mut self, c: char) -> bool {
         self.font_for(c).glyph_id(c).0 != 0
+    }
+
+    /// `icon` when it can be drawn (from the font, or from Nirufont Icons
+    /// when the font lacks it), else `fallback`: an app asks for a Nirufont
+    /// icon and keeps its old glyph or letter for a computer without
+    /// Nirufont.
+    pub fn icon_or(&mut self, icon: char, fallback: char) -> char {
+        if self.has(icon) {
+            icon
+        } else {
+            fallback
+        }
+    }
+
+    /// True when the main font is a Nirufont with the icons merged in
+    /// (Nirufont Mono or Sans): icons sit on the text's own grid.
+    pub fn is_nirufont(&self) -> bool {
+        self.font.glyph_id('\u{100000}').0 != 0
     }
 
     /// True when the font itself, not its symbol fallback, has a glyph for
@@ -297,6 +323,12 @@ impl Text {
     fn font_for(&mut self, c: char) -> FontArc {
         if self.font.glyph_id(c).0 != 0 || c.is_ascii() {
             return self.font.clone();
+        }
+        if is_nirufont_icon(c) {
+            let icons = self.icons.get_or_insert_with(load_icons).clone();
+            if let Some(f) = icons.filter(|f| f.glyph_id(c).0 != 0) {
+                return f;
+            }
         }
         let fb = self
             .fallback
@@ -690,9 +722,29 @@ impl Text {
 /// The most subpixel masks kept ([`Text::draw_subpixel`]).
 const SUB_CACHE: usize = 8192;
 
+/// The suite's monospace font: Nirufont Mono, else the fonts before it
+/// (JetBrains Mono with or without the Nerd Font symbols, DejaVu Sans Mono),
+/// so a computer without Nirufont still has a monospace.
 pub(crate) const MONO: &str =
-    "JetBrainsMono Nerd Font,JetBrains Mono,DejaVu Sans Mono:style=Regular";
+    "Nirufont Mono,JetBrainsMono Nerd Font,JetBrains Mono,DejaVu Sans Mono:style=Regular";
 const SYMBOLS: &str = "DejaVu Sans,Noto Sans Symbols2,Noto Sans";
+/// The icon font of Nirufont, for icons the main font lacks.
+pub(crate) const ICONS: &str = "Nirufont Icons:style=Outline";
+
+/// True for a codepoint of Nirufont's icon range: Supplementary Private Use
+/// Area-B, Outline from U+100000, Solid at the same codepoint + 0x8000.
+pub fn is_nirufont_icon(c: char) -> bool {
+    (0x10_0000..=0x10_FFFD).contains(&u32::from(c))
+}
+
+/// Nirufont Icons, when fontconfig has it: the font fc-match answers must
+/// really hold the icons (its NIRUX logo, U+100000), since fc-match always
+/// answers with some font.
+fn load_icons() -> Option<FontArc> {
+    load_font(None, ICONS)
+        .ok()
+        .filter(|f| f.glyph_id('\u{100000}').0 != 0)
+}
 
 /// Map a font file read-only for the life of the program. A file already
 /// mapped (the same device, inode, size and change time) is not mapped
@@ -919,6 +971,31 @@ mod tests {
         assert!(t.glyph('\u{4dc0}', t.size(15.0)).is_some());
         let mut t = Text::new(Some(DEJAVU)).unwrap().without_symbols();
         assert!(!t.has('\u{4dc0}') && t.has('a'));
+    }
+
+    #[test]
+    fn nirufont_icons_fill_in_for_a_font_without_them() {
+        assert!(is_nirufont_icon('\u{100000}') && is_nirufont_icon('\u{108100}'));
+        assert!(!is_nirufont_icon('\u{f240}') && !is_nirufont_icon('a'));
+        if !std::path::Path::new(DEJAVU).exists() {
+            return;
+        }
+        crate::app::init("nirukit-test");
+        let mut t = Text::new(Some(DEJAVU)).unwrap();
+        assert!(!t.is_nirufont());
+        // With Nirufont installed the icon comes from Nirufont Icons; without
+        // it the fallback character is chosen.
+        let icon = t.icon_or(crate::icons::BATTERY_60, 'B');
+        match load_icons() {
+            Some(_) => {
+                assert_eq!(icon, crate::icons::BATTERY_60);
+                let solid = crate::icons::solid(crate::icons::BATTERY_60);
+                assert!(t.has(solid) && t.glyph(solid, t.size(15.0)).is_some());
+            }
+            None => assert_eq!(icon, 'B'),
+        }
+        let mut t = Text::new(Some(DEJAVU)).unwrap().without_symbols();
+        assert_eq!(t.icon_or(crate::icons::BATTERY_60, 'B'), 'B');
     }
 
     #[test]

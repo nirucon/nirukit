@@ -43,6 +43,9 @@ pub mod canvas;
 pub mod clip;
 #[cfg(any(test, not(feature = "toml")))]
 mod flat_toml;
+/// The Nirufont icon map: a constant per icon (`icons::BATTERY_60`),
+/// lookups by name, Solid variants and widths in cells.
+pub use nirufont_icons as icons;
 pub mod keys;
 pub mod look;
 pub mod overlay;

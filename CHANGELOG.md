@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.0 (2026-12-12)
+
+Additive. Nirufont is the suite's font, with the old fonts as fallback.
+
+- `look::MONO_PATTERN` (what `Text::new(None)` loads) and `look::SANS_PATTERN`
+  start with Nirufont Mono and Nirufont Sans. The fonts before them stay in
+  the patterns (JetBrains Mono, its Nerd Font, DejaVu Sans Mono; Inter, Noto
+  Sans, DejaVu Sans), so a computer without Nirufont draws as before. A
+  `font_path` the user set still wins.
+- Icons: a Nirufont icon (Supplementary Private Use Area-B, U+100000 and up,
+  Solid at + 0x8000) the main font lacks comes from Nirufont Icons, so a
+  user's own monospace still shows the suite's icons. `Text::icon_or(icon,
+  fallback)` gives the icon when it can be drawn, else the app's old glyph
+  or letter. `Text::is_nirufont`, `look::nirufont` and
+  `text::is_nirufont_icon` tell the cases apart.
+- `nirukit::icons` re-exports the `nirufont-icons` map (Nirufont 0.1.0):
+  `icons::BATTERY_60`, `icons::by_name`, `icons::solid`, `icons::cells`.
+- `look::runes(carved)`: Nirufont Elderfuthark Carved or Line, `None` when
+  it is not installed (show the transliteration then).
+
 ## 0.10.1 (2026-12-11)
 
 Additive. One source of truth for where characters sit on a line.
