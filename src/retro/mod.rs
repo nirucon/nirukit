@@ -21,7 +21,10 @@
 //!   event from [`agenda`], a quote);
 //! - [`noir`]: a 1940s film noir frame (rain on the window, blind shadows,
 //!   grain, a typewritten quote), with [`sounds`] for its rain loop and the
-//!   board's flaps.
+//!   board's flaps;
+//! - [`haxxrain`]: NIRUX haxxrain, binary rain (real ASCII bits) behind
+//!   the chrome NIRUX logo ([`crate::chrome`]), with decoded bands of text
+//!   gliding by.
 //!
 //! The 8x8 pixel font is [`crate::pixfont`], outside this feature.
 //!
@@ -31,6 +34,7 @@ pub mod agenda;
 pub mod audio;
 pub mod board;
 pub mod cava;
+pub mod haxxrain;
 pub mod hifi;
 pub mod levels;
 pub mod media;

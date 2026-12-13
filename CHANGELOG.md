@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.12.0 (2026-12-13)
+
+Additive. NIRUX haxxrain, a lock look and screensaver scene shared by
+NIRULOCK 0.44.0 and NIRUSCREENSAVER 0.27.0, and the chrome NIRUX logo for
+every program that shows it.
+
+- `chrome` (no feature needed): the NIRUX logo of NIRULOGIN's `chrome` look
+  (the letter grid from NIRUX IV), its palette from the theme's accent
+  (`chrome::Pal::new`; the NIRUX amber when the accent is grey), bevel,
+  outline and drop shadow as a grid of logical pixels (`chrome::Logo`), and
+  the glint (`glint_at`, `glint_columns`: the columns one glint position can
+  change, so a glint redraws only its strip). NIRULOGIN keeps its own copy
+  for now.
+- `retro::haxxrain`: binary rain, 0 and 1 in the suite's monospace, whose
+  bits are the real ASCII of "NIRUX", "A MINIMAL X11 DESKTOP", the time and
+  the host name, one text per drop, read top down. Columns vary in speed,
+  drop length and brightness; the head is nearly white and the tail fades
+  through the accent to a dark ground (never a fixed green). Now and then a
+  band locks: the rain there dims, the bits resolve into one of the texts in
+  the 8x8 retro font, it glides slowly sideways and dissolves back. The
+  chrome logo forms out of the rain and glints every twenty seconds.
+  `Role::Prompt` puts the lock's prompt (tagline, clock, date, password
+  field, status lines) under the logo in the retro font with the rain
+  dimmed behind it; `Role::Saver` dissolves the logo and forms it elsewhere
+  every 150 seconds. 15 frames a second; only cells whose bit, shade or
+  overlay changed are drawn again (shaded glyphs are rendered once); a still
+  rain with reduced motion. About 0.2 ms a frame at 1366x768 on othala.
+- `encode`/`decode` and `texts` for the rain's bits, with tests: the four
+  texts round trip, a column spells its text, the same seed composes the
+  same picture however the frames fall, the band's lifecycle, only changed
+  cells are sent, typing redraws only the field, a glint only its strip.
+
 ## 0.11.0 (2026-12-12)
 
 Additive. Nirufont is the suite's font, with the old fonts as fallback.

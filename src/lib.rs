@@ -40,6 +40,7 @@
 #![allow(dead_code)]
 pub mod app;
 pub mod canvas;
+pub mod chrome;
 pub mod clip;
 #[cfg(any(test, not(feature = "toml")))]
 mod flat_toml;

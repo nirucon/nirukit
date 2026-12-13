@@ -9,6 +9,7 @@ each app.
 | `canvas` | A tile of the window picture (0x00RRGGBB): clipped fills, lines, blends. |
 | `text` | The suite's monospace font, memory-mapped (each file once per process), cached glyph masks (also handed out with `Text::glyph` to apps that blend text themselves); the `fc-match` answer is cached between starts until fontconfig's own caches change. Text at whole pixels (`draw`), from a fractional pen (`draw_at`), with pen and glyphs to a sixteenth of a pixel (`draw_subpixel`, `draw_subpixel_with`) or exact with kerning (`draw_precise`); unrounded `metrics`. |
 | `pixfont` | The 8x8 retro pixel font. |
+| `chrome` | The NIRUX logo in shaded chrome letters (the NIRUX games' title logo and NIRULOGIN's `chrome` look): the letter grid, a palette from the theme's accent (the NIRUX amber when the accent is grey), bevel, outline, drop shadow and the glint, as plain colours with no X server needed. |
 | `theme` | The live NIRUX theme, read the way NIRUWM reads it. Without the default `toml` feature a small parser of the subset the theme files use reads them (about 200 KB less binary). |
 | `overlay` | An overlay that clicks pass through: a 32-bit picture at the bottom centre of the screen, translucent with a compositor, shaped without. |
 | `x` | The window, shared-memory upload, the keyboard map, the single-instance claim, the CLIPBOARD, further windows (pop-ups, a drag label, a tray icon, a second window). |
@@ -17,7 +18,7 @@ each app.
 | `tray` | An icon in the system tray of a bar (XEmbed, `_NET_SYSTEM_TRAY_Sn`). |
 | `shell` | The event loop and the `App` trait: damage-only redraws, live theme reload, no wake-up while idle. |
 | `widgets` | Immediate-mode widgets (buttons, drop-downs, text fields, scroll regions, a modal layer) painted from a display list; `Widgets` runs them in the event loop. |
-| `retro` | Cargo feature `retro` only: the spectrum (NIRUAUVI's shared service, or CAVA as the fallback), quote panel and collections, audio detector, pause-music player (SID, audio files), palette and X11 text renderer of NIRULOCK and NIRUSCREENSAVER, and their shared scenes (`hifi` with NIRUAUVI's stereo levels, `board` with NIRUBAR's calendar cache, `noir`), drawn through the `retro::Surface` trait. Apps without the feature compile none of it. |
+| `retro` | Cargo feature `retro` only: the spectrum (NIRUAUVI's shared service, or CAVA as the fallback), quote panel and collections, audio detector, pause-music player (SID, audio files), palette and X11 text renderer of NIRULOCK and NIRUSCREENSAVER, and their shared scenes (`hifi` with NIRUAUVI's stereo levels, `board` with NIRUBAR's calendar cache, `noir`, `haxxrain`: binary rain behind the chrome logo), drawn through the `retro::Surface` trait. Apps without the feature compile none of it. |
 | `app` | The program's name and what follows from it: `NAME_TRACE`, `NAME_TIMING`, `_NAME_OPEN`, `~/.cache/name`. |
 
 ```toml
