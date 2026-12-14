@@ -5,15 +5,21 @@
 //!
 //! A generic digital rain made NIRUX's own: every column rains bits, 0 and
 //! 1 in the suite's monospace font, and the bits are real ASCII. Each drop
-//! spells one of four texts from the top down, eight bits a character:
-//! "NIRUX", "A MINIMAL X11 DESKTOP", the time (HH:MM) and the host name,
-//! the next drop in a column the next text. Columns differ in speed, drop
+//! spells one of its texts from the top down, eight bits a character, the
+//! next drop in a column the next text. The lock's texts are "NIRUX",
+//! "A MINIMAL X11 DESKTOP" and the time away ("AFK 17 MIN"); the lock's
+//! prompt shows the clock already, so the rain does not. The screensaver's
+//! are "NIRUX", "A MINIMAL X11 DESKTOP", the time (HH:MM) and the time
+//! away. The host name is never one of them. The time away counts from the
+//! last real input (see [`last_input_unix`]), not from when the screensaver
+//! or the lock started, so it reads at least the idle timeout in the
+//! screensaver. Columns differ in speed, drop
 //! length and brightness (dim columns read as further back); there is one
 //! layer only. A drop's head is nearly white, its tail fades through the
 //! theme's accent to the dark ground.
 //!
 //! Now and then one horizontal band "locks": the rain there dims, the bits
-//! resolve into one of the four texts in plain letters of the NIRUX 8x8
+//! resolve into one of the same texts in plain letters of the NIRUX 8x8
 //! retro font ([`crate::pixfont`]), which glide slowly sideways, then
 //! dissolve back into bits. One text at a time.
 //!
@@ -115,13 +121,12 @@ pub struct Prompt {
 /// What changes from outside.
 #[derive(Clone, Debug, Default)]
 pub struct Facts<'a> {
-    /// The time, "HH:MM": one of the texts, and the lock's clock.
+    /// The time, "HH:MM": the lock's clock, and one of the screensaver's
+    /// texts (the lock's rain leaves it to the prompt).
     pub time: &'a str,
-    /// The host name: one of the texts (none when empty).
-    pub host: &'a str,
-    /// Whether the decoded band may spell the host name in plain letters
-    /// (the lock's `show_hostname`); the rain's bits always carry it.
-    pub show_host: bool,
+    /// The time away from the keyboard, as [`afk_text`] writes it: one of
+    /// the texts (none when empty).
+    pub afk: &'a str,
     pub prompt: Option<&'a Prompt>,
 }
 
@@ -252,17 +257,69 @@ fn bit(text: &[u8], i: usize) -> u8 {
     (byte >> (7 - i % 8)) & 1
 }
 
-/// The texts the rain and the band spell, in turn.
-pub fn texts(time: &str, host: &str) -> Vec<String> {
+/// The texts the rain and the band spell, in turn: NIRUX, the tagline,
+/// then `time` and `afk` when they are not empty.
+pub fn texts(time: &str, afk: &str) -> Vec<String> {
     let mut out = vec!["NIRUX".to_string(), "A MINIMAL X11 DESKTOP".to_string()];
-    if !time.is_empty() {
-        out.push(time.to_string());
-    }
-    let host = pixfont::plain(host).trim().to_ascii_uppercase();
-    if !host.is_empty() {
-        out.push(host);
+    for extra in [time, afk] {
+        let extra = pixfont::plain(extra).trim().to_ascii_uppercase();
+        if !extra.is_empty() {
+            out.push(extra);
+        }
     }
     out
+}
+
+/// The time away from the keyboard in the scene's words and the 8x8 retro
+/// font's letters: "AFK 17 MIN", and from one hour "AFK 1 H 05 MIN".
+pub fn afk_text(seconds: u64) -> String {
+    let minutes = seconds / 60;
+    let (hours, rest) = (minutes / 60, minutes % 60);
+    if hours == 0 {
+        format!("AFK {rest} MIN")
+    } else {
+        format!("AFK {hours} H {rest:02} MIN")
+    }
+}
+
+/// The environment variable that carries the last real input: Unix
+/// seconds. NIRUIDLE sets it for the screensaver and the idle lock it
+/// starts, from its own input clock, which programs cannot reset.
+pub const LAST_INPUT_ENV: &str = "NIRU_LAST_INPUT";
+
+/// Seconds since the Unix epoch, now.
+pub fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// When the person last touched a key, the mouse or the screen, in Unix
+/// seconds: [`LAST_INPUT_ENV`] when it is set and sensible, else now minus
+/// `x_idle` (the X server's MIT-SCREEN-SAVER idle seconds), else now.
+///
+/// Call it once, when the screensaver or the lock starts, and show
+/// `afk_text(now_unix() - since)` from then on: the wall clock, so the time
+/// a laptop slept counts as time away. A manual lock (`niructl lock`) has
+/// no variable and the X idle time is the last key press, the lock key.
+pub fn last_input_unix(x_idle: Option<u64>) -> u64 {
+    last_input_from(
+        std::env::var(LAST_INPUT_ENV).ok().as_deref(),
+        x_idle,
+        now_unix(),
+    )
+}
+
+/// [`last_input_unix`] with its inputs given (for tests).
+pub fn last_input_from(env: Option<&str>, x_idle: Option<u64>, now: u64) -> u64 {
+    if let Some(since) = env
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|since| *since > 0 && *since <= now)
+    {
+        return since;
+    }
+    now.saturating_sub(x_idle.unwrap_or(0))
 }
 
 fn hash(a: u32, b: u32, c: u32) -> u32 {
@@ -588,9 +645,6 @@ pub struct Scene {
     prompt_dim: Vec<u8>,
     texts: Vec<Arc<[u8]>>,
     text_strings: Vec<String>,
-    /// The last text is the host name; the band may show it.
-    has_host: bool,
-    show_host: bool,
     /// The logo: pixel size, the grid, its picture, where it is.
     s: i32,
     logo: chrome::Logo,
@@ -694,8 +748,6 @@ impl Scene {
             prompt_dim: vec![0; n],
             texts: Vec::new(),
             text_strings: Vec::new(),
-            has_host: false,
-            show_host: true,
             s,
             logo,
             logo_layer: Layer::default(),
@@ -757,9 +809,11 @@ impl Scene {
         Some((b.text.as_str(), b.phase(t)?))
     }
 
-    fn texts_for(&mut self, time: &str, host: &str) {
-        let list = texts(time, host);
-        self.has_host = !pixfont::plain(host).trim().is_empty();
+    fn texts_for(&mut self, time: &str, afk: &str) {
+        // The lock's prompt shows the clock; only the screensaver's rain
+        // carries it.
+        let time = if self.role == Role::Saver { time } else { "" };
+        let list = texts(time, afk);
         if list != self.text_strings {
             self.texts = list
                 .iter()
@@ -1002,10 +1056,7 @@ impl Scene {
 
     fn new_band(&mut self, n: u32, t: f32) -> Option<Band> {
         let count = self.text_strings.len();
-        let mut i = n as usize % count;
-        if self.has_host && !self.show_host && i == count - 1 {
-            i = 0;
-        }
+        let i = n as usize % count;
         let text = self.text_strings[i].clone();
         let chars = pixfont::plain(&text).chars().count().max(1) as i32;
         let grid_w = self.cols * self.cw;
@@ -1317,13 +1368,12 @@ impl Scene {
     /// Bring the scene to `t` (seconds since it started) and return the
     /// picture rectangles that changed (the whole picture the first time).
     pub fn update(&mut self, t: f32, facts: &Facts) -> Vec<Rect> {
-        self.show_host = facts.show_host;
         if !self.reduced {
-            self.texts_for(facts.time, facts.host);
+            self.texts_for(facts.time, facts.afk);
             self.rain_t = t;
             self.advance_rain(t);
         } else if self.texts.is_empty() {
-            self.texts_for(facts.time, facts.host);
+            self.texts_for(facts.time, facts.afk);
         }
         let rain_t = self.rain_t;
         // The logo.
@@ -1592,8 +1642,7 @@ mod tests {
     fn facts<'a>(prompt: Option<&'a Prompt>) -> Facts<'a> {
         Facts {
             time: "21:45",
-            host: "othala",
-            show_host: true,
+            afk: "AFK 17 MIN",
             prompt,
         }
     }
@@ -1618,10 +1667,15 @@ mod tests {
     }
 
     #[test]
-    fn the_four_texts_round_trip_through_their_bits() {
-        let list = texts("21:45", "othala");
-        assert_eq!(list, ["NIRUX", "A MINIMAL X11 DESKTOP", "21:45", "OTHALA"]);
-        for text in &list {
+    fn the_lock_and_saver_texts_round_trip_through_their_bits() {
+        let saver = texts("21:45", "AFK 17 MIN");
+        assert_eq!(
+            saver,
+            ["NIRUX", "A MINIMAL X11 DESKTOP", "21:45", "AFK 17 MIN"]
+        );
+        let lock = texts("", "AFK 1 H 05 MIN");
+        assert_eq!(lock, ["NIRUX", "A MINIMAL X11 DESKTOP", "AFK 1 H 05 MIN"]);
+        for text in saver.iter().chain(&lock) {
             let bits = encode(text);
             assert_eq!(bits.len(), text.len() * 8);
             assert!(bits.iter().all(|b| *b <= 1));
@@ -1629,12 +1683,55 @@ mod tests {
             let bytes = encode_bytes(text);
             let again: Vec<u8> = (0..bits.len()).map(|i| bit(&bytes, i)).collect();
             assert_eq!(again, bits);
+            // Every letter has its own glyph in the 8x8 retro font.
+            assert!(pixfont::covers(text), "{text}");
         }
         // "N" is 0x4e.
         assert_eq!(encode("N"), [0, 1, 0, 0, 1, 1, 1, 0]);
-        // No host name, no fourth text; anything outside ASCII becomes ?.
-        assert_eq!(texts("09:00", "").len(), 3);
+        // Nothing away yet and no clock: the two fixed texts only.
+        assert_eq!(texts("", "").len(), 2);
         assert_eq!(decode(&encode("Å")), "?");
+    }
+
+    #[test]
+    fn afk_text_counts_whole_minutes_then_hours() {
+        assert_eq!(afk_text(0), "AFK 0 MIN");
+        assert_eq!(afk_text(59), "AFK 0 MIN");
+        assert_eq!(afk_text(59 * 60), "AFK 59 MIN");
+        assert_eq!(afk_text(60 * 60 - 1), "AFK 59 MIN");
+        assert_eq!(afk_text(60 * 60), "AFK 1 H 00 MIN");
+        assert_eq!(afk_text(61 * 60), "AFK 1 H 01 MIN");
+        assert_eq!(afk_text(65 * 60 + 30), "AFK 1 H 05 MIN");
+        assert_eq!(afk_text(3 * 3600 + 5 * 60), "AFK 3 H 05 MIN");
+        assert_eq!(afk_text(24 * 3600), "AFK 24 H 00 MIN");
+        for s in [0, 59 * 60, 3600, 61 * 60, 100 * 3600 + 59 * 60] {
+            assert!(pixfont::covers(&afk_text(s)));
+        }
+    }
+
+    #[test]
+    fn the_last_input_comes_from_niruidle_or_the_x_idle_time() {
+        let now = 1_800_000_000;
+        // NIRUIDLE's clock wins.
+        assert_eq!(
+            last_input_from(Some("1799999000"), Some(5), now),
+            1_799_999_000
+        );
+        assert_eq!(
+            last_input_from(Some(" 1799999000\n"), None, now),
+            1_799_999_000
+        );
+        // Unparsable, zero or in the future: the X idle time.
+        assert_eq!(last_input_from(Some("soon"), Some(900), now), now - 900);
+        assert_eq!(last_input_from(Some("0"), Some(900), now), now - 900);
+        assert_eq!(
+            last_input_from(Some("1800000060"), Some(900), now),
+            now - 900
+        );
+        assert_eq!(last_input_from(Some(""), Some(900), now), now - 900);
+        // Nothing known: now.
+        assert_eq!(last_input_from(None, None, now), now);
+        assert_eq!(last_input_from(None, Some(u64::MAX), now), 0);
     }
 
     #[test]
@@ -1740,7 +1837,7 @@ mod tests {
         assert!(seen.len() >= 4, "{seen:?}");
         assert_eq!(
             &seen[..4],
-            ["NIRUX", "A MINIMAL X11 DESKTOP", "21:45", "OTHALA"]
+            ["NIRUX", "A MINIMAL X11 DESKTOP", "21:45", "AFK 17 MIN"]
         );
         // Fully resolved halfway, gone after the dissolve.
         let b = scene.band.clone();
@@ -1755,22 +1852,34 @@ mod tests {
     }
 
     #[test]
-    fn the_band_keeps_the_host_name_to_itself_when_asked() {
-        let f = Facts {
-            show_host: false,
-            ..facts(None)
-        };
-        let mut scene = Scene::new(1280, 720, Role::Saver, colours(), None, 3, false);
+    fn the_lock_leaves_the_clock_to_its_prompt() {
+        let p = prompt();
+        let f = facts(Some(&p));
+        let mut scene = Scene::new(1280, 720, Role::Prompt, colours(), None, 3, false);
+        let mut seen = Vec::new();
         let mut t = 0.0;
         while t < 140.0 {
             scene.update(t, &f);
             if let Some((text, _)) = scene.band_at(t) {
-                assert_ne!(text, "OTHALA");
+                assert_ne!(text, "21:45");
+                if !seen.iter().any(|s| s == text) {
+                    seen.push(text.to_string());
+                }
             }
             t += 0.25;
         }
-        // The bits still carry it.
-        assert!(scene.text_strings.iter().any(|s| s == "OTHALA"));
+        assert_eq!(
+            scene.text_strings,
+            ["NIRUX", "A MINIMAL X11 DESKTOP", "AFK 17 MIN"]
+        );
+        assert!(seen.iter().any(|s| s == "AFK 17 MIN"), "{seen:?}");
+        // The away time follows the facts, minute by minute.
+        let later = Facts {
+            afk: "AFK 18 MIN",
+            ..facts(Some(&p))
+        };
+        scene.update(141.0, &later);
+        assert_eq!(scene.text_strings[2], "AFK 18 MIN");
     }
 
     #[test]

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.13.0 (2026-12-14)
+
+Breaking for `retro::haxxrain` callers (NIRULOCK, NIRUSCREENSAVER).
+
+- `retro::haxxrain` texts: the host name is gone from the rain's bits and
+  the decoded band. The lock's texts are "NIRUX", "A MINIMAL X11 DESKTOP"
+  and the time away; the clock stays in the lock's prompt only. The
+  screensaver's texts are "NIRUX", "A MINIMAL X11 DESKTOP", the clock
+  (HH:MM) and the time away.
+- `Facts`: `host` and `show_host` removed, `afk` added (the ready text,
+  empty for none). `texts(time, afk)`.
+- `afk_text(seconds)`: "AFK 17 MIN", from one hour "AFK 1 H 05 MIN", all in
+  the 8x8 retro font's letters.
+- `last_input_unix(x_idle)`, `last_input_from`, `now_unix` and
+  `LAST_INPUT_ENV` (`NIRU_LAST_INPUT`): when the person last gave input, in
+  Unix seconds. NIRUIDLE sets the variable for the screensaver and the idle
+  lock it starts; without it the X server's idle time at the start is
+  used. Callers read it once and count the wall clock from there, so a
+  laptop's sleep counts as time away.
+
 ## 0.12.0 (2026-12-13)
 
 Additive. NIRUX haxxrain, a lock look and screensaver scene shared by
