@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.14.0 (2026-12-15)
+
+haxxrain smooth on a slow CPU, and `haxxrain-calm`.
+
+- `retro::paint::Upload`: puts a scene's changed rectangles on the
+  backing pixmap through MIT-SHM: two segments the picture's size take
+  turns (private 0600, removed as soon as the server has attached them
+  read-only). `begin()` at the start of a frame asks the server, without
+  waiting, to confirm what it has read; a segment is written again only
+  after that answer, which by then has long come, so a frame never waits
+  and never writes pixels the server may still read. No image bytes go
+  over the X socket. Falls back to `put` for good without MIT-SHM, on a
+  refused attach (a remote display), another byte order or with
+  `NIRU_NO_SHM` set; `shared()` tells which. The pixels are the same
+  either way.
+- `retro::haxxrain::Scene::new_calm` (`haxxrain-calm`): the same rain and
+  logo without the decoded bands; on the logo's monitors (`Role::Saver`,
+  `Role::Logo`) the clock (HH:MM, `Facts::time`) under the logo in the
+  retro font, forming, dissolving and moving with it. `is_calm()`.
+  `Scene::new` draws exactly as before (checked frame by frame against
+  0.13.0 at 1920x1200, 1366x768 and 3840x2160).
+
 ## 0.13.0 (2026-12-14)
 
 Breaking for `retro::haxxrain` callers (NIRULOCK, NIRUSCREENSAVER).

@@ -7,8 +7,12 @@
 //! can be drawn and checked in a test without an X server.
 
 use super::Surface;
-use x11rb::connection::Connection as _;
+use x11rb::connection::SequenceNumber;
+use x11rb::connection::{Connection as _, RequestConnection as _};
+use x11rb::protocol::shm::{self, ConnectionExt as _};
+use x11rb::protocol::xproto::GetInputFocusReply;
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder};
+use x11rb::rust_connection::RustConnection;
 
 /// A rectangle in a scene's pixels: x, y, width, height.
 pub type Rect = (i32, i32, i32, i32);
@@ -353,6 +357,271 @@ pub fn put<S: Surface>(
     Ok(drawn)
 }
 
+/// [`put`] through MIT-SHM: the changed rectangles are copied into a
+/// shared segment the picture's size and the server reads them from there,
+/// so no image bytes go over the X socket. A frame costs the copy of what
+/// changed and one small request a rectangle, instead of converting every
+/// pixel and pushing it through the socket (on a slow CPU the socket
+/// transfer and the server's read of it were most of a frame).
+///
+/// Two segments take turns: a frame is written into the one the server
+/// read two frames ago, after the server has confirmed that read (a
+/// request sent by [`Upload::begin`] a frame earlier and long answered),
+/// so writing never waits and never touches pixels the server may still
+/// be reading.
+///
+/// Falls back to [`put`] for good when the server has no MIT-SHM, cannot
+/// attach a segment (a remote display), keeps another byte order, or
+/// `NIRU_NO_SHM` is set. The pixels on screen are the same either way.
+///
+/// One `Upload` per picture that is put (a scene on one monitor).
+#[derive(Default)]
+pub struct Upload {
+    segs: Vec<Segment>,
+    /// The segment the next frame goes into.
+    turn: usize,
+    /// MIT-SHM is not to be had: [`put`] from now on.
+    plain: bool,
+    /// Per segment: the server may still read it (requests sent and not
+    /// covered by a sync request yet).
+    reading: [bool; 2],
+    /// Per segment: a sync request (GetInputFocus) sent after its last
+    /// reads and not waited for yet; once it is answered, the server has
+    /// read everything sent before it.
+    sync: [Option<SequenceNumber>; 2],
+}
+
+struct Segment {
+    seg: shm::Seg,
+    addr: *mut u32,
+    w: i32,
+    h: i32,
+}
+
+impl Drop for Segment {
+    fn drop(&mut self) {
+        // SAFETY: the address came from shmat and is detached once.
+        unsafe {
+            libc::shmdt(self.addr.cast());
+        }
+    }
+}
+
+impl Upload {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whether frames go through MIT-SHM (after the first [`Upload::put`]).
+    pub fn shared(&self) -> bool {
+        !self.segs.is_empty()
+    }
+
+    /// Call at the start of a frame, before the scene is brought up to
+    /// date: asks the server, without waiting, to confirm the reads sent
+    /// so far. The answer comes while the frame is drawn, long before the
+    /// segment is written again.
+    pub fn begin(&mut self, c: &RustConnection) -> super::Result<()> {
+        if self.reading.iter().any(|r| *r) {
+            let cookie = c.get_input_focus()?;
+            let seq = cookie.sequence_number();
+            // Waited for in `settle` (dropping the cookie would discard
+            // the answer).
+            std::mem::forget(cookie);
+            for k in 0..2 {
+                if std::mem::take(&mut self.reading[k]) {
+                    // A newer request answers for the older one too: wait
+                    // for the older now (normally answered already), so
+                    // no answer is left behind.
+                    if let Some(old) = self.sync[k].replace(seq) {
+                        self.answer(c, old)?;
+                    }
+                }
+            }
+            c.flush()?;
+        }
+        Ok(())
+    }
+
+    /// Wait until the server has read everything sent from segment `k`.
+    fn settle(&mut self, c: &RustConnection, k: usize) -> super::Result<()> {
+        if self.reading[k] {
+            self.begin(c)?;
+        }
+        if let Some(seq) = self.sync[k] {
+            self.answer(c, seq)?;
+        }
+        Ok(())
+    }
+
+    /// Wait for the answer to sync request `seq` and to every older one
+    /// still held, each once: every segment they answer for is free.
+    fn answer(&mut self, c: &RustConnection, seq: SequenceNumber) -> super::Result<()> {
+        let mut due = vec![seq];
+        for slot in &mut self.sync {
+            if let Some(s) = slot.take_if(|s| *s <= seq) {
+                due.push(s);
+            }
+        }
+        due.sort_unstable();
+        due.dedup();
+        for s in due {
+            x11rb::cookie::Cookie::<RustConnection, GetInputFocusReply>::new(c, s).reply()?;
+        }
+        Ok(())
+    }
+
+    /// Like [`put`]: the rectangles `rects` of `img` on the surface's
+    /// backing pixmap at `(x, y)`; returns the screen rectangles put.
+    pub fn put<S: Surface>(
+        &mut self,
+        s: &S,
+        x: i32,
+        y: i32,
+        img: &Img,
+        rects: &[Rect],
+    ) -> super::Result<Vec<Rect>> {
+        if self.plain || !self.ready(s.conn(), img.w, img.h) {
+            self.plain = true;
+            return put(s, x, y, img, rects);
+        }
+        let c = s.conn();
+        let clipped: Vec<Rect> = rects
+            .iter()
+            .map(|&r| clip(r, img.w, img.h))
+            .filter(|r| r.2 > 0 && r.3 > 0)
+            .collect();
+        if clipped.is_empty() {
+            return Ok(Vec::new());
+        }
+        let k = self.turn;
+        // Normally answered a frame ago: no wait.
+        self.settle(c, k)?;
+        let seg = &self.segs[k];
+        let mut drawn = Vec::new();
+        for (rx, ry, rw, rh) in clipped {
+            for yy in ry..ry + rh {
+                let at = (yy * img.w + rx) as usize;
+                // SAFETY: the segment holds img.w x img.h pixels (made for
+                // this size in `ready`) and (rx, yy, rw) lies inside it.
+                unsafe {
+                    std::ptr::copy_nonoverlapping(
+                        img.px.as_ptr().add(at),
+                        seg.addr.add(at),
+                        rw as usize,
+                    );
+                }
+            }
+            c.shm_put_image(
+                s.back(),
+                s.gc(),
+                img.w as u16,
+                img.h as u16,
+                rx as u16,
+                ry as u16,
+                rw as u16,
+                rh as u16,
+                clamp16(x + rx),
+                clamp16(y + ry),
+                s.depth(),
+                ImageFormat::Z_PIXMAP.into(),
+                false,
+                seg.seg,
+                0,
+            )?;
+            drawn.push((x + rx, y + ry, rw, rh));
+        }
+        self.reading[k] = true;
+        self.turn = 1 - k;
+        Ok(drawn)
+    }
+
+    /// Two segments for a `w` x `h` picture, made (again) when needed.
+    /// False when MIT-SHM cannot be used.
+    fn ready(&mut self, c: &RustConnection, w: i32, h: i32) -> bool {
+        if self.segs.first().is_some_and(|s| s.w == w && s.h == h) {
+            return true;
+        }
+        if !self.segs.is_empty() {
+            // Nothing may still read them once they are gone.
+            for k in 0..2 {
+                let _ = self.settle(c, k);
+            }
+            for old in self.segs.drain(..) {
+                let _ = c.shm_detach(old.seg);
+            }
+        }
+        if w <= 0 || h <= 0 || w > i32::from(u16::MAX) || h > i32::from(u16::MAX) {
+            return false;
+        }
+        let made: Vec<Segment> = (0..2).filter_map(|_| Segment::new(c, w, h)).collect();
+        if made.len() < 2 {
+            for old in made {
+                let _ = c.shm_detach(old.seg);
+            }
+            return false;
+        }
+        self.segs = made;
+        self.turn = 0;
+        true
+    }
+}
+
+impl Segment {
+    fn new(c: &RustConnection, w: i32, h: i32) -> Option<Self> {
+        if std::env::var_os("NIRU_NO_SHM").is_some() {
+            return None;
+        }
+        let ours = if cfg!(target_endian = "big") {
+            ImageOrder::MSB_FIRST
+        } else {
+            ImageOrder::LSB_FIRST
+        };
+        if c.setup().image_byte_order != ours {
+            return None;
+        }
+        c.extension_information(shm::X11_EXTENSION_NAME)
+            .ok()
+            .flatten()?;
+        c.shm_query_version().ok()?.reply().ok()?;
+        let size = w as usize * h as usize * 4;
+        // SAFETY: plain System V calls; the segment is private to this
+        // user (0600), marked for removal as soon as the server has it (a
+        // crash cannot leak it) and the server attaches it read-only.
+        unsafe {
+            let id = libc::shmget(libc::IPC_PRIVATE, size, libc::IPC_CREAT | 0o600);
+            if id < 0 {
+                return None;
+            }
+            let addr = libc::shmat(id, std::ptr::null(), 0);
+            if addr as isize == -1 {
+                libc::shmctl(id, libc::IPC_RMID, std::ptr::null_mut());
+                return None;
+            }
+            let seg = c.generate_id().ok();
+            let attached = seg.is_some_and(|seg| {
+                c.shm_attach(seg, id as u32, true)
+                    .ok()
+                    .and_then(|ck| ck.check().ok())
+                    .is_some()
+            });
+            libc::shmctl(id, libc::IPC_RMID, std::ptr::null_mut());
+            match seg {
+                Some(seg) if attached => Some(Self {
+                    seg,
+                    addr: addr.cast(),
+                    w,
+                    h,
+                }),
+                _ => {
+                    libc::shmdt(addr);
+                    None
+                }
+            }
+        }
+    }
+}
+
 /// An `i32` as an X coordinate.
 pub fn clamp16(v: i32) -> i16 {
     v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
@@ -429,6 +698,14 @@ mod tests {
         // An edge pixel is in between.
         let edge = (0..20).map(|x| img.get(x, 10)).find(|p| *p != 0).unwrap();
         assert!(edge != 0xffffff || img.get(4, 10) == 0);
+    }
+
+    #[test]
+    fn an_upload_starts_without_a_segment() {
+        let up = Upload::new();
+        assert!(!up.shared());
+        assert_eq!(up.turn, 0);
+        assert_eq!(up.reading, [false, false]);
     }
 
     #[test]

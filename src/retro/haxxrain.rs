@@ -659,6 +659,13 @@ pub struct Scene {
     /// The rain's clock (stands still with reduced motion).
     rain_t: f32,
     full: bool,
+    /// `haxxrain-calm`: no decoded bands; the logo's monitors show the
+    /// clock under the logo (the prompt's monitor has it in the prompt).
+    calm: bool,
+    /// The calm clock: the text shown, and its layer (forming and
+    /// dissolving with the logo).
+    clock_shown: Option<(String, u32, Form)>,
+    clock_layer: Layer,
 }
 
 impl Scene {
@@ -760,6 +767,9 @@ impl Scene {
             band_n: 0,
             rain_t: 0.0,
             full: true,
+            calm: false,
+            clock_shown: None,
+            clock_layer: Layer::default(),
         };
         scene.img = Img::new(w, h, scene.colours.ground);
         scene.place_logo(0);
@@ -777,6 +787,50 @@ impl Scene {
             scene.rain_t = 12.0;
         }
         scene
+    }
+
+    /// The calm variant (`haxxrain-calm`): the same rain and logo, no
+    /// decoded bands gliding by, and on the logo's monitors (the
+    /// screensaver, the lock's other monitors) the clock under the logo.
+    pub fn new_calm(
+        w: i32,
+        h: i32,
+        role: Role,
+        colours: Colours,
+        font: Option<&TextRenderer>,
+        seed: u32,
+        reduced: bool,
+    ) -> Self {
+        let mut scene = Self::new(w, h, role, colours, font, seed, reduced);
+        scene.calm = true;
+        scene.band_due = f32::INFINITY;
+        if role != Role::Prompt {
+            // The logo makes room for the clock under it.
+            scene.place_logo(0);
+        }
+        scene
+    }
+
+    /// Whether this is the calm variant.
+    pub fn is_calm(&self) -> bool {
+        self.calm
+    }
+
+    /// The calm clock's pixel size and height (font pixels, gap and all).
+    fn clock_metrics(&self) -> (i32, i32, i32) {
+        // As large as the lock's clock is for its logo, a little smaller.
+        let k = ((self.s as f32 * 1.75).round() as i32).max(2);
+        let gap = 4 * self.s;
+        (k, gap, gap + 8 * k + (k / 2).max(1))
+    }
+
+    /// Room the calm clock takes under the logo (0 without it).
+    fn clock_room(&self) -> i32 {
+        if self.calm && self.role != Role::Prompt {
+            self.clock_metrics().2
+        } else {
+            0
+        }
     }
 
     pub fn size(&self) -> Rect {
@@ -826,6 +880,8 @@ impl Scene {
     /// The logo's top left for place `place`.
     fn logo_origin(&self, place: u32) -> (i32, i32) {
         let (lw, lh) = (chrome::GRID_W * self.s, chrome::GRID_H * self.s);
+        // The calm clock under the logo: placed as one block.
+        let lh = lh + self.clock_room();
         match self.role {
             Role::Prompt => {
                 let g = PromptGeom::new(self.w, 0, self.s);
@@ -988,11 +1044,71 @@ impl Scene {
         }
     }
 
+    /// The calm clock under the logo: drawn again when the time, the
+    /// logo's place or its form changes; it forms and dissolves with the
+    /// logo, top first, like rain filling it.
+    fn step_clock(&mut self, time: &str, look: &LogoLook) {
+        if self.clock_room() == 0 {
+            return;
+        }
+        let key = (time.to_string(), look.place, look.form);
+        if self.clock_shown.as_ref() == Some(&key) {
+            return;
+        }
+        let before = self.clock_layer.rect();
+        let (k, gap, room) = self.clock_metrics();
+        let tw = retro_width(k, time);
+        let lw = chrome::GRID_W * self.s;
+        // Under the logo's letters (the grid has the shadow on its right
+        // and bottom), centred on them.
+        let cx = self.logo_layer.x + (lw - self.s * (chrome::SHADOW + 2)) / 2;
+        let x = (cx - tw / 2 - k).max(0);
+        let y = self.logo_layer.y + self.logo_layer.h + gap - k;
+        let mut layer = Layer::new(x, y, tw + 3 * k, room - gap + 2 * k);
+        let c = self.colours.clone();
+        if look.form != Form::Hidden {
+            retro(&mut layer, k, k, k, time, |_| c.clock, Some(c.text_shadow));
+        }
+        let v = match look.form {
+            Form::Rest | Form::Hidden => None,
+            Form::Forming(p) => Some(p),
+            Form::Going(p) => Some(1.0 - p),
+        };
+        if let Some(v) = v {
+            // Font pixel by font pixel, top first with some scatter.
+            let rows = (layer.h / k).max(1);
+            for by in 0..rows {
+                for bx in 0..(layer.w / k).max(1) {
+                    let th = 0.55 * hash01(self.seed ^ 0xc10c, bx as u32, by as u32)
+                        + 0.45 * by as f32 / rows as f32;
+                    let state = turn(v, th);
+                    for yy in by * k..((by + 1) * k).min(layer.h) {
+                        for xx in bx * k..((bx + 1) * k).min(layer.w) {
+                            let i = (yy * layer.w + xx) as usize;
+                            if layer.a[i] == 0 {
+                                continue;
+                            }
+                            match state {
+                                None => layer.a[i] = 0,
+                                Some(true) => layer.px[i] = c.ramp[0],
+                                Some(false) => {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.clock_layer = layer;
+        self.touch(before);
+        self.touch(self.clock_layer.rect());
+        self.clock_shown = Some(key);
+    }
+
     /// Start, run and end the decoded bands. A band starts when it is
     /// due, not when a frame happens to come, so the picture at a time is
     /// the same however the frames fell.
     fn step_band(&mut self, t: f32) {
-        if self.reduced {
+        if self.reduced || self.calm {
             return;
         }
         loop {
@@ -1411,6 +1527,7 @@ impl Scene {
             }
         }
         self.logo_look = Some(look);
+        self.step_clock(facts.time, &look);
         self.step_band(t);
         self.step_prompt(t, facts.time, facts.prompt);
         // Each cell's dim: the prompt's clearing, the logo's and the band's.
@@ -1425,6 +1542,10 @@ impl Scene {
         if k > 0 {
             let r = self.logo_layer.rect();
             self.add_zone(&mut dims, r, k);
+            if self.clock_layer.w > 0 {
+                let r = self.clock_layer.rect();
+                self.add_zone(&mut dims, r, k);
+            }
         }
         if let Some(b) = &self.band {
             let k = (5.0 * b.plate(t)).round() as u8;
@@ -1489,6 +1610,9 @@ impl Scene {
             |l: &Layer| l.w > 0 && x < l.x + l.w && l.x < x + cw && y < l.y + l.h && l.y < y + ch;
         if hits(&self.logo_layer) {
             self.logo_layer.over(&mut self.img, r);
+        }
+        if hits(&self.clock_layer) {
+            self.clock_layer.over(&mut self.img, r);
         }
         if let Some(b) = &self.band {
             if hits(&b.layer) {
@@ -1880,6 +2004,73 @@ mod tests {
         };
         scene.update(141.0, &later);
         assert_eq!(scene.text_strings[2], "AFK 18 MIN");
+    }
+
+    #[test]
+    fn calm_has_no_bands_and_the_clock_under_the_logo() {
+        let p = prompt();
+        for role in [Role::Saver, Role::Logo, Role::Prompt] {
+            let f = facts((role == Role::Prompt).then_some(&p));
+            let mut scene = Scene::new_calm(1920, 1200, role, colours(), None, 7, false);
+            assert!(scene.is_calm());
+            let mut t = 0.0;
+            while t < 320.0 {
+                scene.update(t, &f);
+                assert!(scene.band_at(t).is_none(), "{role:?} band at {t}");
+                assert!(scene.band.is_none());
+                if role != Role::Prompt && scene.logo_look.unwrap().form == Form::Rest {
+                    // The clock stands under the logo, inside the picture.
+                    let (logo, clock) = (scene.logo_layer.rect(), scene.clock_layer.rect());
+                    assert!(clock.2 > 0 && clock.3 > 0, "{role:?} at {t}");
+                    assert!(
+                        clock.1 >= logo.1 + logo.3 - scene.s,
+                        "{role:?} {logo:?} {clock:?}"
+                    );
+                    assert!(clock.0 >= 0 && clock.0 + clock.2 <= scene.w, "{clock:?}");
+                    assert!(clock.1 + clock.3 <= scene.h, "{role:?} {clock:?} at {t}");
+                    assert!(scene.clock_layer.a.contains(&255));
+                }
+                t += 0.5;
+            }
+            // The lock's prompt monitor keeps its clock in the prompt.
+            if role == Role::Prompt {
+                assert_eq!(scene.clock_layer.w, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn calm_clock_follows_the_time() {
+        let mut scene = Scene::new_calm(1366, 768, Role::Saver, colours(), None, 3, true);
+        let f = facts(None);
+        scene.update(0.0, &f);
+        assert!(scene.update(0.5, &f).is_empty());
+        let later = Facts {
+            time: "21:46",
+            ..facts(None)
+        };
+        let rects = scene.update(1.0, &later);
+        assert!(!rects.is_empty());
+        let clock = scene.clock_layer.rect();
+        for r in &rects {
+            assert!(
+                r.1 < clock.1 + clock.3 + 3 * scene.ch && r.1 + r.3 > clock.1 - 3 * scene.ch,
+                "{r:?} {clock:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn calm_leaves_the_plain_scene_as_it_was() {
+        let f = facts(None);
+        let mut plain = Scene::new(1366, 768, Role::Saver, colours(), None, 3, false);
+        let mut calm = Scene::new_calm(1366, 768, Role::Saver, colours(), None, 3, false);
+        assert_eq!(plain.clock_room(), 0);
+        assert!(calm.clock_room() > 0);
+        // The same rain before the first band.
+        run(&mut plain, 0.0, 2.0, &f);
+        run(&mut calm, 0.0, 2.0, &f);
+        assert_eq!(plain.drawn.len(), calm.drawn.len());
     }
 
     #[test]
