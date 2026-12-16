@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.15.0 (2026-12-16)
+
+NIRUX ready, the 8-bit start screen of NIRULOCK and NIRUSCREENSAVER.
+
+- `retro::ready`: a 40 x 25 text screen in NIRUX's 8x8 pixel font inside a
+  border (`off`, `narrow`, `wide`), the NIRUX logo in quarter blocks, the
+  banner (`**** NIRUX BASIC V0.15 ****`, from `NIRUX_VERSION` or the
+  installed generation), the figures line (the old one, or this machine's
+  memory and uptime with `real_figures`) and `READY.`. Colours `theme`
+  (the accent as the border, the theme's dark background and foreground),
+  `classic`, `amber`, `green` and `mono`. The lock (`Role::Prompt`) runs
+  `PRINT TI$:PRINT AFK$` (the time each second, the time away) and asks
+  `LOGIN USER` / `PASSWORD? ****` with a blinking block cursor; a wrong
+  password prints `?SYNTAX ERROR` and `READY.`, other status lines print
+  as BASIC errors (`?CAPS LOCK IS ON`). The screensaver (`Role::Saver`)
+  types `LIST` and `RUN` once a minute: a small program, the time, the
+  time away and the day's quote (`Facts::quote`), scrolling like the old
+  machines. `[ready]` settings: `palette`, `border`, `crt`, `logo`,
+  `afk`, `banner`, `real_figures` (`Settings::from_value`).
+- The screen is composed as cells, compared with the shown cells, and only
+  the cells that changed are drawn in font pixels; those reach the picture
+  scaled (crt `off`) or through a small CRT (`subtle`, `strong`: barrel
+  curvature, scanlines, a vignette, the tube's bezel), computed only for
+  the changed rectangles with integer colour arithmetic. Lock and
+  screensaver draw the same header to the pixel (the burn-in shift is
+  the same in both: one font pixel every 10 minutes), so the screensaver
+  turns into the lock without a jump. The cursor's blink is on the
+  second, so the lock wakes twice a second.
+
 ## 0.14.0 (2026-12-15)
 
 haxxrain smooth on a slow CPU, and `haxxrain-calm`.

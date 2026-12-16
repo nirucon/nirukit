@@ -24,7 +24,10 @@
 //!   board's flaps;
 //! - [`haxxrain`]: NIRUX haxxrain, binary rain (real ASCII bits) behind
 //!   the chrome NIRUX logo ([`crate::chrome`]), with decoded bands of text
-//!   gliding by.
+//!   gliding by;
+//! - [`ready`]: NIRUX ready, an 8-bit home computer start screen (a wide
+//!   border, the logo in block graphics, BASIC's READY. and a blinking
+//!   cursor), with an optional CRT look.
 //!
 //! The 8x8 pixel font is [`crate::pixfont`], outside this feature.
 //!
@@ -43,6 +46,7 @@ pub mod noir;
 pub mod paint;
 pub mod palette;
 pub mod quotes;
+pub mod ready;
 pub mod reason;
 pub mod sid;
 pub mod sounds;
