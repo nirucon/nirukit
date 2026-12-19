@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.16.0 (2026-12-19)
+
+### Added
+
+- `retro::haxxrain`: the calm variant's steady time-away line under the
+  clock. `Scene::with_afk_line()`, `Facts::away` (as `afk_clock_text`
+  writes it, "AFK 00:42", the afkclock format) in the date's dimmer tone
+  and the clock's font; on the lock's prompt it stands at a fixed place
+  under the clock, on the screensaver and the lock's other monitors it
+  moves only with the logo and the clock as one block. Redrawn only when
+  the minute turns.
+- For NIRULOGIN's `haxxrain-calm` look: `Scene::with_logo_top(y)` places
+  the logo (and the calm clock) of a `Role::Logo` scene, `block_bottom()`
+  says where the program's own parts may start, `keep_clear(rect)` keeps
+  the rain out of an area (its cells stay the ground and no changed
+  rectangle reaches into it), and `calm_logo_block(w, h)` gives the logo
+  size and block height before the scene exists.
+- Cargo feature `haxxrain`: only `retro::haxxrain` and what it draws with
+  (`paint`, `palette`, `text`), without the audio, quote and music parts
+  and without extra dependencies.
+
 ## 0.15.0 (2026-12-16)
 
 NIRUX ready, the 8-bit start screen of NIRULOCK and NIRUSCREENSAVER.
