@@ -127,6 +127,10 @@ pub struct Facts<'a> {
     /// The time away from the keyboard, as [`afk_text`] writes it: one of
     /// the texts (none when empty).
     pub afk: &'a str,
+    /// The calm variant's steady line under the clock, as
+    /// [`afk_clock_text`] writes it ("AFK 00:42"); shown only by a scene
+    /// made [`Scene::with_afk_line`], and nothing when empty.
+    pub away: &'a str,
     pub prompt: Option<&'a Prompt>,
 }
 
@@ -280,6 +284,13 @@ pub fn afk_text(seconds: u64) -> String {
     } else {
         format!("AFK {hours} H {rest:02} MIN")
     }
+}
+
+/// The time away as NIRULOCK's afkclock shows it, for the calm variant's
+/// steady line: "AFK 00:42" (hours and minutes, at most 99 hours).
+pub fn afk_clock_text(seconds: u64) -> String {
+    let minutes = seconds / 60;
+    format!("AFK {:02}:{:02}", (minutes / 60).min(99), minutes % 60)
 }
 
 /// The environment variable that carries the last real input: Unix
@@ -475,6 +486,8 @@ struct PromptGeom {
     panel: Rect,
     tag: (i32, i32),
     clock: (i32, i32),
+    /// The steady time-away line under the clock (`with_afk_line`).
+    away: Option<(i32, i32)>,
     date: (i32, i32),
     label: (i32, i32),
     field: Rect,
@@ -486,7 +499,7 @@ struct PromptGeom {
 impl PromptGeom {
     /// For a logo of pixel size `s` whose bottom (with its shadow) is at
     /// `top`, on a `w`-wide picture.
-    fn new(w: i32, top: i32, s: i32) -> Self {
+    fn new(w: i32, top: i32, s: i32, away: bool) -> Self {
         let r = |v: f32| v.round() as i32;
         let tag_px = r(0.75 * s as f32).max(2);
         let clock_px = r(1.6 * s as f32).max(3);
@@ -495,7 +508,12 @@ impl PromptGeom {
         let pad = (2 * s).max(6);
         let tag_y = top + 3 * s;
         let clock_y = tag_y + 8 * tag_px + 4 * s;
-        let date_y = clock_y + 8 * clock_px + 2 * s;
+        let away_y = clock_y + 8 * clock_px + 2 * s;
+        let date_y = if away {
+            away_y + 8 * small + 2 * s
+        } else {
+            away_y
+        };
         let label_y = date_y + 8 * small + 6 * s;
         let field_y = label_y + 8 * small + s;
         let field_h = 8 * entry_px + 2 * pad;
@@ -518,6 +536,7 @@ impl PromptGeom {
             panel,
             tag: (tag_y, tag_px),
             clock: (clock_y, clock_px),
+            away: away.then_some((away_y, small)),
             date: (date_y, small),
             label: (label_y, small),
             field,
@@ -664,8 +683,10 @@ pub struct Scene {
     calm: bool,
     /// The calm clock: the text shown, and its layer (forming and
     /// dissolving with the logo).
-    clock_shown: Option<(String, u32, Form)>,
+    clock_shown: Option<(String, String, u32, Form)>,
     clock_layer: Layer,
+    /// The calm variant's steady time-away line under the clock.
+    afk_line: bool,
 }
 
 impl Scene {
@@ -696,7 +717,7 @@ impl Scene {
         }
         if role == Role::Prompt {
             while s > 1 {
-                let g = PromptGeom::new(w, 0, s);
+                let g = PromptGeom::new(w, 0, s, false);
                 if chrome::GRID_H * s + g.height_below(0) <= h * 92 / 100 {
                     break;
                 }
@@ -770,12 +791,13 @@ impl Scene {
             calm: false,
             clock_shown: None,
             clock_layer: Layer::default(),
+            afk_line: false,
         };
         scene.img = Img::new(w, h, scene.colours.ground);
         scene.place_logo(0);
         if role == Role::Prompt {
             let top = scene.logo_layer.y + scene.logo_layer.h;
-            let g = PromptGeom::new(w, top, s);
+            let g = PromptGeom::new(w, top, s, false);
             scene.prompt_layer = Layer::new(g.panel.0, g.panel.1, g.panel.2, g.panel.3);
             scene.prompt = Some(g);
             scene.prompt_dim = scene.zone_dims(g.panel, 5);
@@ -816,12 +838,58 @@ impl Scene {
         self.calm
     }
 
+    /// The calm variant with a steady line of the time away under the
+    /// clock (`Facts::away`, "AFK 00:42"), in the clock's font and a
+    /// dimmer tone. On the prompt's monitor it stands at a fixed place
+    /// under the clock; on the logo's monitors it moves only with the
+    /// logo and the clock as one block. A plain scene is returned as it is.
+    pub fn with_afk_line(mut self) -> Self {
+        if !self.calm {
+            return self;
+        }
+        self.afk_line = true;
+        if self.role == Role::Prompt {
+            // The logo gets smaller when the prompt with the line would
+            // not fit under it, as in `new`.
+            let mut s = self.s;
+            while s > 1 {
+                let g = PromptGeom::new(self.w, 0, s, true);
+                if chrome::GRID_H * s + g.height_below(0) <= self.h * 92 / 100 {
+                    break;
+                }
+                s -= 1;
+            }
+            self.s = s;
+            self.place_logo(0);
+            let top = self.logo_layer.y + self.logo_layer.h;
+            let g = PromptGeom::new(self.w, top, s, true);
+            self.prompt_layer = Layer::new(g.panel.0, g.panel.1, g.panel.2, g.panel.3);
+            self.prompt = Some(g);
+            self.prompt_dim = self.zone_dims(g.panel, 5);
+            self.prompt_shown = None;
+        } else {
+            self.place_logo(0);
+        }
+        self.redraw_all();
+        self
+    }
+
+    /// The time-away line's pixel size under a calm clock of size `k`.
+    fn away_px(k: i32) -> i32 {
+        ((k as f32 * 0.45).round() as i32).max(2)
+    }
+
     /// The calm clock's pixel size and height (font pixels, gap and all).
     fn clock_metrics(&self) -> (i32, i32, i32) {
         // As large as the lock's clock is for its logo, a little smaller.
         let k = ((self.s as f32 * 1.75).round() as i32).max(2);
         let gap = 4 * self.s;
-        (k, gap, gap + 8 * k + (k / 2).max(1))
+        let away = if self.afk_line {
+            8 * Self::away_px(k) + 2 * self.s
+        } else {
+            0
+        };
+        (k, gap, gap + 8 * k + (k / 2).max(1) + away)
     }
 
     /// Room the calm clock takes under the logo (0 without it).
@@ -884,7 +952,7 @@ impl Scene {
         let lh = lh + self.clock_room();
         match self.role {
             Role::Prompt => {
-                let g = PromptGeom::new(self.w, 0, self.s);
+                let g = PromptGeom::new(self.w, 0, self.s, self.afk_line);
                 let total = lh + g.height_below(0);
                 ((self.w - lw) / 2 + self.s, ((self.h - total) / 2).max(0))
             }
@@ -1047,17 +1115,19 @@ impl Scene {
     /// The calm clock under the logo: drawn again when the time, the
     /// logo's place or its form changes; it forms and dissolves with the
     /// logo, top first, like rain filling it.
-    fn step_clock(&mut self, time: &str, look: &LogoLook) {
+    fn step_clock(&mut self, time: &str, away: &str, look: &LogoLook) {
         if self.clock_room() == 0 {
             return;
         }
-        let key = (time.to_string(), look.place, look.form);
+        let away = if self.afk_line { away } else { "" };
+        let key = (time.to_string(), away.to_string(), look.place, look.form);
         if self.clock_shown.as_ref() == Some(&key) {
             return;
         }
         let before = self.clock_layer.rect();
         let (k, gap, room) = self.clock_metrics();
-        let tw = retro_width(k, time);
+        let ak = Self::away_px(k);
+        let tw = retro_width(k, time).max(retro_width(ak, away));
         let lw = chrome::GRID_W * self.s;
         // Under the logo's letters (the grid has the shadow on its right
         // and bottom), centred on them.
@@ -1067,7 +1137,14 @@ impl Scene {
         let mut layer = Layer::new(x, y, tw + 3 * k, room - gap + 2 * k);
         let c = self.colours.clone();
         if look.form != Form::Hidden {
-            retro(&mut layer, k, k, k, time, |_| c.clock, Some(c.text_shadow));
+            let x = k + (tw - retro_width(k, time)) / 2;
+            retro(&mut layer, x, k, k, time, |_| c.clock, Some(c.text_shadow));
+            if !away.is_empty() {
+                // Under the clock, centred on it, in the date's dimmer tone.
+                let ax = k + (tw - retro_width(ak, away)) / 2;
+                let ay = k + 8 * k + (k / 2).max(1) + 2 * self.s;
+                retro(&mut layer, ax, ay, ak, away, |_| c.date, Some(c.text_shadow));
+            }
         }
         let v = match look.form {
             Form::Rest | Form::Hidden => None,
@@ -1268,12 +1345,13 @@ impl Scene {
     }
 
     /// The lock's prompt into its layer, when it changed; marks what moved.
-    fn step_prompt(&mut self, t: f32, time: &str, prompt: Option<&Prompt>) {
+    fn step_prompt(&mut self, t: f32, time: &str, away: &str, prompt: Option<&Prompt>) {
         let (Some(g), Some(p)) = (self.prompt, prompt) else {
             return;
         };
         let cursor = self.reduced || p.entry.is_empty() || (t / BLINK) as i64 % 2 == 0;
-        let key = (p.clone(), time.to_string(), cursor);
+        let away = if g.away.is_some() { away } else { "" };
+        let key = (p.clone(), format!("{time}\n{away}"), cursor);
         if self.prompt_shown.as_ref() == Some(&key) {
             return;
         }
@@ -1304,6 +1382,17 @@ impl Scene {
             |_| c.clock,
             Some(c.text_shadow),
         );
+        if let Some((ay, ap)) = g.away {
+            retro(
+                layer,
+                centre(retro_width(ap, away)),
+                ay - ly,
+                ap,
+                away,
+                |_| c.date,
+                Some(c.text_shadow),
+            );
+        }
         let (dy, dp) = g.date;
         let date = p.date.to_uppercase();
         retro(
@@ -1527,9 +1616,9 @@ impl Scene {
             }
         }
         self.logo_look = Some(look);
-        self.step_clock(facts.time, &look);
+        self.step_clock(facts.time, facts.away, &look);
         self.step_band(t);
-        self.step_prompt(t, facts.time, facts.prompt);
+        self.step_prompt(t, facts.time, facts.away, facts.prompt);
         // Each cell's dim: the prompt's clearing, the logo's and the band's.
         let mut dims = self.prompt_dim.clone();
         let strength = match look.form {
@@ -1767,6 +1856,7 @@ mod tests {
         Facts {
             time: "21:45",
             afk: "AFK 17 MIN",
+            away: "AFK 00:17",
             prompt,
         }
     }
@@ -2259,5 +2349,75 @@ mod tests {
             scene.w,
             scene.h
         );
+    }
+
+    #[test]
+    fn afk_clock_text_is_hours_and_minutes() {
+        assert_eq!(afk_clock_text(0), "AFK 00:00");
+        assert_eq!(afk_clock_text(42 * 60 + 59), "AFK 00:42");
+        assert_eq!(afk_clock_text(3600 + 5 * 60), "AFK 01:05");
+        assert_eq!(afk_clock_text(200 * 3600), "AFK 99:20");
+        assert!(pixfont::covers(&afk_clock_text(3725)));
+    }
+
+    #[test]
+    fn the_afk_line_stands_under_the_calm_clock_and_changes_once_a_minute() {
+        for role in [Role::Saver, Role::Logo, Role::Prompt] {
+            let p = prompt();
+            let pr = (role == Role::Prompt).then_some(&p);
+            let mut plain = Scene::new_calm(1920, 1200, role, colours(), None, 7, true);
+            let mut with = Scene::new_calm(1920, 1200, role, colours(), None, 7, true).with_afk_line();
+            plain.update(0.0, &facts(pr));
+            with.update(0.0, &facts(pr));
+            // Nothing else changes within the minute.
+            assert!(with.update(0.5, &facts(pr)).is_empty(), "{role:?}");
+            let later = Facts {
+                away: "AFK 00:18",
+                ..facts(pr)
+            };
+            let rects = with.update(1.0, &later);
+            assert!(!rects.is_empty(), "{role:?}: the new minute was not drawn");
+            let area = match role {
+                Role::Prompt => with.prompt.unwrap().away.unwrap(),
+                _ => (with.clock_layer.y, with.clock_layer.h),
+            };
+            assert!(area.0 > with.logo_layer.y + with.logo_layer.h, "{role:?}");
+            // The plain calm scene has no line.
+            assert!(plain.prompt.map(|g| g.away.is_none()).unwrap_or(true));
+        }
+    }
+
+    #[test]
+    fn the_afk_line_does_not_move_on_the_lock_and_moves_with_the_block_on_the_saver() {
+        let p = prompt();
+        let mut lock = Scene::new_calm(1920, 1200, Role::Prompt, colours(), None, 3, false).with_afk_line();
+        lock.update(0.0, &facts(Some(&p)));
+        let at = lock.prompt.unwrap().away.unwrap();
+        for t in [10.0, 151.0, 400.0] {
+            lock.update(t, &facts(Some(&p)));
+            assert_eq!(lock.prompt.unwrap().away.unwrap(), at);
+        }
+        let mut saver = Scene::new_calm(1920, 1200, Role::Saver, colours(), None, 3, false).with_afk_line();
+        saver.update(10.0, &facts(None));
+        let first = (saver.clock_layer.x, saver.clock_layer.y);
+        let logo = (saver.logo_layer.x, saver.logo_layer.y);
+        // Within one place the block stands still.
+        saver.update(100.0, &facts(None));
+        assert_eq!((saver.clock_layer.x, saver.clock_layer.y), first);
+        // At the next place clock, line and logo moved together.
+        saver.update(MOVE_EVERY + 10.0, &facts(None));
+        let dx = saver.logo_layer.x - logo.0;
+        let dy = saver.logo_layer.y - logo.1;
+        assert!(dx != 0 || dy != 0);
+        assert_eq!(
+            (saver.clock_layer.x - first.0, saver.clock_layer.y - first.1),
+            (dx, dy)
+        );
+    }
+
+    #[test]
+    fn with_afk_line_leaves_a_plain_scene_alone() {
+        let scene = Scene::new(1366, 768, Role::Saver, colours(), None, 3, true).with_afk_line();
+        assert!(!scene.afk_line);
     }
 }
