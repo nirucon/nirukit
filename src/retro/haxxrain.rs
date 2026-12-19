@@ -127,10 +127,6 @@ pub struct Facts<'a> {
     /// The time away from the keyboard, as [`afk_text`] writes it: one of
     /// the texts (none when empty).
     pub afk: &'a str,
-    /// The calm variant's steady line under the clock, as
-    /// [`afk_clock_text`] writes it ("AFK 00:42"); shown only by a scene
-    /// made [`Scene::with_afk_line`], and nothing when empty.
-    pub away: &'a str,
     pub prompt: Option<&'a Prompt>,
 }
 
@@ -698,6 +694,8 @@ pub struct Scene {
     clock_layer: Layer,
     /// The calm variant's steady time-away line under the clock.
     afk_line: bool,
+    /// Its text, as [`Scene::set_away`] gave it.
+    away_text: String,
     /// Cells the rain never enters (`keep_clear`): they stay the ground.
     clear: Vec<bool>,
     /// The logo's top on a `Role::Logo` monitor, when the program places
@@ -808,6 +806,7 @@ impl Scene {
             clock_shown: None,
             clock_layer: Layer::default(),
             afk_line: false,
+            away_text: String::new(),
             clear: vec![false; n],
             logo_top: None,
         };
@@ -856,8 +855,19 @@ impl Scene {
         self.calm
     }
 
+    /// The time-away line's text, as [`afk_clock_text`] writes it ("AFK
+    /// 00:42"): shown by a scene made [`Scene::with_afk_line`] from the next
+    /// update, nothing when empty. Set it before each update; a text that
+    /// did not change draws nothing.
+    pub fn set_away(&mut self, text: &str) {
+        if self.away_text != text {
+            self.away_text.clear();
+            self.away_text.push_str(text);
+        }
+    }
+
     /// The calm variant with a steady line of the time away under the
-    /// clock (`Facts::away`, "AFK 00:42"), in the clock's font and a
+    /// clock (its text from [`Scene::set_away`], "AFK 00:42"), in the clock's font and a
     /// dimmer tone. On the prompt's monitor it stands at a fixed place
     /// under the clock; on the logo's monitors it moves only with the
     /// logo and the clock as one block. A plain scene is returned as it is.
@@ -1683,9 +1693,11 @@ impl Scene {
             }
         }
         self.logo_look = Some(look);
-        self.step_clock(facts.time, facts.away, &look);
+        let away = std::mem::take(&mut self.away_text);
+        self.step_clock(facts.time, &away, &look);
         self.step_band(t);
-        self.step_prompt(t, facts.time, facts.away, facts.prompt);
+        self.step_prompt(t, facts.time, &away, facts.prompt);
+        self.away_text = away;
         // Each cell's dim: the prompt's clearing, the logo's and the band's.
         let mut dims = self.prompt_dim.clone();
         let strength = match look.form {
@@ -1932,7 +1944,6 @@ mod tests {
         Facts {
             time: "21:45",
             afk: "AFK 17 MIN",
-            away: "AFK 00:17",
             prompt,
         }
     }
@@ -2444,15 +2455,13 @@ mod tests {
             let mut plain = Scene::new_calm(1920, 1200, role, colours(), None, 7, true);
             let mut with =
                 Scene::new_calm(1920, 1200, role, colours(), None, 7, true).with_afk_line();
+            with.set_away("AFK 00:17");
             plain.update(0.0, &facts(pr));
             with.update(0.0, &facts(pr));
             // Nothing else changes within the minute.
             assert!(with.update(0.5, &facts(pr)).is_empty(), "{role:?}");
-            let later = Facts {
-                away: "AFK 00:18",
-                ..facts(pr)
-            };
-            let rects = with.update(1.0, &later);
+            with.set_away("AFK 00:18");
+            let rects = with.update(1.0, &facts(pr));
             assert!(!rects.is_empty(), "{role:?}: the new minute was not drawn");
             let area = match role {
                 Role::Prompt => with.prompt.unwrap().away.unwrap(),
@@ -2469,6 +2478,7 @@ mod tests {
         let p = prompt();
         let mut lock =
             Scene::new_calm(1920, 1200, Role::Prompt, colours(), None, 3, false).with_afk_line();
+        lock.set_away("AFK 00:17");
         lock.update(0.0, &facts(Some(&p)));
         let at = lock.prompt.unwrap().away.unwrap();
         for t in [10.0, 151.0, 400.0] {
@@ -2477,6 +2487,7 @@ mod tests {
         }
         let mut saver =
             Scene::new_calm(1920, 1200, Role::Saver, colours(), None, 3, false).with_afk_line();
+        saver.set_away("AFK 00:17");
         saver.update(10.0, &facts(None));
         let first = (saver.clock_layer.x, saver.clock_layer.y);
         let logo = (saver.logo_layer.x, saver.logo_layer.y);
