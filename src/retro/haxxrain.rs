@@ -1143,7 +1143,15 @@ impl Scene {
                 // Under the clock, centred on it, in the date's dimmer tone.
                 let ax = k + (tw - retro_width(ak, away)) / 2;
                 let ay = k + 8 * k + (k / 2).max(1) + 2 * self.s;
-                retro(&mut layer, ax, ay, ak, away, |_| c.date, Some(c.text_shadow));
+                retro(
+                    &mut layer,
+                    ax,
+                    ay,
+                    ak,
+                    away,
+                    |_| c.date,
+                    Some(c.text_shadow),
+                );
             }
         }
         let v = match look.form {
@@ -2356,7 +2364,7 @@ mod tests {
         assert_eq!(afk_clock_text(0), "AFK 00:00");
         assert_eq!(afk_clock_text(42 * 60 + 59), "AFK 00:42");
         assert_eq!(afk_clock_text(3600 + 5 * 60), "AFK 01:05");
-        assert_eq!(afk_clock_text(200 * 3600), "AFK 99:20");
+        assert_eq!(afk_clock_text(200 * 3600), "AFK 99:00");
         assert!(pixfont::covers(&afk_clock_text(3725)));
     }
 
@@ -2366,7 +2374,8 @@ mod tests {
             let p = prompt();
             let pr = (role == Role::Prompt).then_some(&p);
             let mut plain = Scene::new_calm(1920, 1200, role, colours(), None, 7, true);
-            let mut with = Scene::new_calm(1920, 1200, role, colours(), None, 7, true).with_afk_line();
+            let mut with =
+                Scene::new_calm(1920, 1200, role, colours(), None, 7, true).with_afk_line();
             plain.update(0.0, &facts(pr));
             with.update(0.0, &facts(pr));
             // Nothing else changes within the minute.
@@ -2390,14 +2399,16 @@ mod tests {
     #[test]
     fn the_afk_line_does_not_move_on_the_lock_and_moves_with_the_block_on_the_saver() {
         let p = prompt();
-        let mut lock = Scene::new_calm(1920, 1200, Role::Prompt, colours(), None, 3, false).with_afk_line();
+        let mut lock =
+            Scene::new_calm(1920, 1200, Role::Prompt, colours(), None, 3, false).with_afk_line();
         lock.update(0.0, &facts(Some(&p)));
         let at = lock.prompt.unwrap().away.unwrap();
         for t in [10.0, 151.0, 400.0] {
             lock.update(t, &facts(Some(&p)));
             assert_eq!(lock.prompt.unwrap().away.unwrap(), at);
         }
-        let mut saver = Scene::new_calm(1920, 1200, Role::Saver, colours(), None, 3, false).with_afk_line();
+        let mut saver =
+            Scene::new_calm(1920, 1200, Role::Saver, colours(), None, 3, false).with_afk_line();
         saver.update(10.0, &facts(None));
         let first = (saver.clock_layer.x, saver.clock_layer.y);
         let logo = (saver.logo_layer.x, saver.logo_layer.y);
