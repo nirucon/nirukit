@@ -17,6 +17,12 @@
   the rain out of an area (its cells stay the ground and no changed
   rectangle reaches into it), and `calm_logo_block(w, h)` gives the logo
   size and block height before the scene exists.
+- For the boot look (NIRUSPLASH, through `nirulock --boot-look`):
+  `chrome::Logo::png(s)` gives the logo at rest as a PNG (RGBA, `s`
+  pixels a logical pixel), `chrome::png_rgba` writes any RGBA picture as
+  a PNG without a dependency, and `haxxrain::Colours::logo_png(s)` and
+  `boot_look_toml()` give the logo and the colours of a theme as the lock
+  screen has them.
 - Cargo feature `haxxrain`: only `retro::haxxrain` and what it draws with
   (`paint`, `palette`, `text`), without the audio, quote and music parts
   and without extra dependencies.
