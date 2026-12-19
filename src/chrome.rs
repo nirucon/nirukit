@@ -305,6 +305,90 @@ impl Logo {
     }
 }
 
+impl Logo {
+    /// The logo at rest as a PNG picture (RGBA, transparent around the
+    /// letters, their outline and shadow), `s` (1 to 16) pixels a logical
+    /// pixel: [`GRID_W`]` * s` x [`GRID_H`]` * s`. For a program without a
+    /// window, such as the boot look (NIRUSPLASH), to show the same logo.
+    pub fn png(&self, s: i32) -> Vec<u8> {
+        let s = s.clamp(1, 16);
+        let (w, h) = (GRID_W * s, GRID_H * s);
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for gy in 0..GRID_H {
+            for gx in 0..GRID_W {
+                let Some(c) = self.colour(gx, gy, None) else {
+                    continue;
+                };
+                let px = [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255];
+                for y in gy * s..(gy + 1) * s {
+                    for x in gx * s..(gx + 1) * s {
+                        let i = ((y * w + x) * 4) as usize;
+                        rgba[i..i + 4].copy_from_slice(&px);
+                    }
+                }
+            }
+        }
+        png_rgba(w as u32, h as u32, &rgba)
+    }
+}
+
+/// A PNG of `w` x `h` RGBA pixels, row by row, without compression (stored
+/// deflate blocks): no dependency, and every PNG reader takes it.
+pub fn png_rgba(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
+    fn crc32(data: &[u8]) -> u32 {
+        let mut c = 0xffff_ffffu32;
+        for &b in data {
+            c ^= u32::from(b);
+            for _ in 0..8 {
+                c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+            }
+        }
+        !c
+    }
+    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let mut body = Vec::with_capacity(4 + data.len());
+        body.extend_from_slice(kind);
+        body.extend_from_slice(data);
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&crc32(&body).to_be_bytes());
+    }
+    let stride = w as usize * 4;
+    let mut raw = Vec::with_capacity((stride + 1) * h as usize);
+    for y in 0..h as usize {
+        raw.push(0);
+        raw.extend_from_slice(&rgba[y * stride..(y + 1) * stride]);
+    }
+    // zlib: header, stored blocks of at most 65535 bytes, Adler-32.
+    let mut z = vec![0x78, 0x01];
+    let mut blocks = raw.chunks(65535).peekable();
+    if blocks.peek().is_none() {
+        z.extend_from_slice(&[1, 0, 0, 0xff, 0xff]);
+    }
+    while let Some(block) = blocks.next() {
+        z.push(u8::from(blocks.peek().is_none()));
+        let n = block.len() as u16;
+        z.extend_from_slice(&n.to_le_bytes());
+        z.extend_from_slice(&(!n).to_le_bytes());
+        z.extend_from_slice(block);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for &x in &raw {
+        a = (a + u32::from(x)) % 65521;
+        b = (b + a) % 65521;
+    }
+    z.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&w.to_be_bytes());
+    ihdr.extend_from_slice(&h.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    chunk(&mut out, b"IHDR", &ihdr);
+    chunk(&mut out, b"IDAT", &z);
+    chunk(&mut out, b"IEND", &[]);
+    out
+}
+
 /// The glint's letter column `t` (0..1) of the way through its sweep.
 pub fn glint_at(t: f32) -> i32 {
     GLINT_START + (t.clamp(0.0, 1.0) * (GLINT_END - GLINT_START) as f32) as i32
@@ -317,6 +401,19 @@ pub fn glint_columns(g: i32) -> (i32, i32) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_logo_png_is_a_png_of_the_grid() {
+        let logo = super::Logo::new(&super::Pal::new(0x000000, 0xe5e5e5, 0xd4a04a));
+        let png = logo.png(2);
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        let w = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let h = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        assert_eq!((w, h), (super::GRID_W as u32 * 2, super::GRID_H as u32 * 2));
+        assert!(png.ends_with(&[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]));
+        // Larger than one stored block: several blocks, the last one final.
+        assert!(logo.png(4).len() > 4 * 65535);
+    }
+
     use super::*;
 
     #[test]

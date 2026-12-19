@@ -232,6 +232,39 @@ impl Colours {
     }
 }
 
+impl Colours {
+    /// The chrome NIRUX logo in these colours, at rest, as a PNG with
+    /// `s` pixels a logical pixel (see [`chrome::Logo::png`]): what the
+    /// boot look (NIRUSPLASH) shows, so GRUB and the boot splash have the
+    /// logo of the lock screen, the screensaver and the login screen.
+    pub fn logo_png(&self, s: i32) -> Vec<u8> {
+        chrome::Logo::new(&self.logo).png(s)
+    }
+
+    /// The colours the boot look takes, as `name = "rrggbb"` lines: the
+    /// ground, the rain's accent, the clock, the date, the prompt's label,
+    /// field, field line, focus and entry, the muted text and the warning.
+    pub fn boot_look_toml(&self) -> String {
+        let pairs = [
+            ("ground", self.ground),
+            ("accent", self.accent),
+            ("clock", self.clock),
+            ("date", self.date),
+            ("label", self.label),
+            ("field", self.field),
+            ("field_line", self.field_line),
+            ("focus", self.focus),
+            ("entry", self.entry),
+            ("muted", self.muted),
+            ("warning", self.warning),
+        ];
+        pairs
+            .iter()
+            .map(|(k, v)| format!("{k} = \"{:06x}\"\n", v & 0xff_ffff))
+            .collect()
+    }
+}
+
 /// The bits of `text` as ASCII, most significant bit first, eight a
 /// character; anything outside ASCII is `?`.
 pub fn encode(text: &str) -> Vec<u8> {
