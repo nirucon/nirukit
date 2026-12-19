@@ -51,7 +51,7 @@ pub mod keys;
 pub mod look;
 pub mod overlay;
 pub mod pixfont;
-#[cfg(feature = "retro")]
+#[cfg(any(feature = "retro", feature = "haxxrain"))]
 pub mod retro;
 pub mod search;
 pub mod shell;

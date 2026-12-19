@@ -31,26 +31,46 @@
 //!
 //! The 8x8 pixel font is [`crate::pixfont`], outside this feature.
 //!
+//! The lighter `haxxrain` feature builds only [`haxxrain`] with what it
+//! draws with ([`paint`], [`palette`], [`text`]), without the audio, quote
+//! and music parts: NIRULOGIN's `haxxrain-calm` look draws the same rain,
+//! logo and clock as the lock and the screensaver.
+//!
 //! Drawing goes to a backing pixmap through the [`Surface`] trait, which each
 //! program implements for its own full-screen window.
+#[cfg(feature = "retro")]
 pub mod agenda;
+#[cfg(feature = "retro")]
 pub mod audio;
+#[cfg(feature = "retro")]
 pub mod board;
+#[cfg(feature = "retro")]
 pub mod cava;
 pub mod haxxrain;
+#[cfg(feature = "retro")]
 pub mod hifi;
+#[cfg(feature = "retro")]
 pub mod levels;
+#[cfg(feature = "retro")]
 pub mod media;
+#[cfg(feature = "retro")]
 pub mod music;
+#[cfg(feature = "retro")]
 pub mod noir;
 pub mod paint;
 pub mod palette;
+#[cfg(feature = "retro")]
 pub mod quotes;
+#[cfg(feature = "retro")]
 pub mod ready;
+#[cfg(feature = "retro")]
 pub mod reason;
+#[cfg(feature = "retro")]
 pub mod sid;
+#[cfg(feature = "retro")]
 pub mod sounds;
 pub mod text;
+#[cfg(feature = "retro")]
 pub mod visual;
 
 use x11rb::protocol::xproto::{Gcontext, Pixmap};

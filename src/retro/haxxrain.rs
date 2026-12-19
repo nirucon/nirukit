@@ -293,6 +293,17 @@ pub fn afk_clock_text(seconds: u64) -> String {
     format!("AFK {:02}:{:02}", (minutes / 60).min(99), minutes % 60)
 }
 
+/// The logo's pixel size and the height of the logo with the calm clock
+/// under it, on a `w` x `h` monitor in `Role::Logo` (what
+/// `Scene::new_calm(w, h, Role::Logo, ..)` draws), for a program that
+/// lays its own parts out under them before the scene exists.
+pub fn calm_logo_block(w: i32, h: i32) -> (i32, i32) {
+    let s = chrome::pixel_size(w.max(16) as u32, h.max(16) as u32);
+    let k = ((s as f32 * 1.75).round() as i32).max(2);
+    let gap = 4 * s;
+    (s, chrome::GRID_H * s + gap + 8 * k + (k / 2).max(1))
+}
+
 /// The environment variable that carries the last real input: Unix
 /// seconds. NIRUIDLE sets it for the screensaver and the idle lock it
 /// starts, from its own input clock, which programs cannot reset.
@@ -687,6 +698,11 @@ pub struct Scene {
     clock_layer: Layer,
     /// The calm variant's steady time-away line under the clock.
     afk_line: bool,
+    /// Cells the rain never enters (`keep_clear`): they stay the ground.
+    clear: Vec<bool>,
+    /// The logo's top on a `Role::Logo` monitor, when the program places
+    /// it (`with_logo_top`).
+    logo_top: Option<i32>,
 }
 
 impl Scene {
@@ -792,6 +808,8 @@ impl Scene {
             clock_shown: None,
             clock_layer: Layer::default(),
             afk_line: false,
+            clear: vec![false; n],
+            logo_top: None,
         };
         scene.img = Img::new(w, h, scene.colours.ground);
         scene.place_logo(0);
@@ -872,6 +890,44 @@ impl Scene {
         }
         self.redraw_all();
         self
+    }
+
+    /// On a `Role::Logo` monitor: the logo's top at `y` instead of a little
+    /// above the middle, so a program can put its own parts under the logo
+    /// (and the calm clock) at [`Scene::block_bottom`]. NIRULOGIN's
+    /// `haxxrain-calm` look puts its form there.
+    pub fn with_logo_top(mut self, y: i32) -> Self {
+        if self.role == Role::Logo {
+            self.logo_top = Some(y.max(0));
+            self.place_logo(0);
+            self.redraw_all();
+        }
+        self
+    }
+
+    /// The bottom of the logo with the calm clock under it.
+    pub fn block_bottom(&self) -> i32 {
+        self.logo_layer.y + chrome::GRID_H * self.s + self.clock_room()
+    }
+
+    /// The rain never enters `r` (and the cells it touches): they stay the
+    /// ground, are never redrawn and no changed rectangle covers them, so
+    /// a program can draw its own parts there.
+    pub fn keep_clear(&mut self, r: Rect) {
+        if r.2 <= 0 || r.3 <= 0 {
+            return;
+        }
+        let c0 = ((r.0 - self.x0).div_euclid(self.cw)).max(0);
+        let r0 = ((r.1 - self.y0).div_euclid(self.ch)).max(0);
+        let c1 = ((r.0 + r.2 - 1 - self.x0).div_euclid(self.cw)).min(self.cols - 1);
+        let r1 = ((r.1 + r.3 - 1 - self.y0).div_euclid(self.ch)).min(self.rows - 1);
+        for row in r0..=r1 {
+            for col in c0..=c1 {
+                let i = (row * self.cols + col) as usize;
+                self.clear[i] = true;
+                self.force[i] = true;
+            }
+        }
     }
 
     /// The time-away line's pixel size under a calm clock of size `k`.
@@ -956,7 +1012,10 @@ impl Scene {
                 let total = lh + g.height_below(0);
                 ((self.w - lw) / 2 + self.s, ((self.h - total) / 2).max(0))
             }
-            Role::Logo => ((self.w - lw) / 2 + self.s, (self.h - lh) * 44 / 100),
+            Role::Logo => (
+                (self.w - lw) / 2 + self.s,
+                self.logo_top.unwrap_or((self.h - lh) * 44 / 100),
+            ),
             Role::Saver => {
                 if place == 0 {
                     return ((self.w - lw) / 2 + self.s, (self.h - lh) / 2);
@@ -1667,7 +1726,11 @@ impl Scene {
         for row in 0..self.rows {
             for col in 0..self.cols {
                 let i = (row * self.cols + col) as usize;
-                let key = self.cell_key(col as usize, row, rain_t, dims[i]);
+                let key = if self.clear[i] {
+                    BLANK
+                } else {
+                    self.cell_key(col as usize, row, rain_t, dims[i])
+                };
                 // A blank cell is the ground whatever its dim.
                 if key == self.drawn[i] && !self.force[i] {
                     continue;
@@ -1742,6 +1805,11 @@ impl Scene {
                 let mut end = row;
                 let mut k = row + 1;
                 while k < self.rows && k <= end + GAP {
+                    // Never across a cell kept clear (`keep_clear`): what
+                    // the program draws there is not the scene's.
+                    if self.clear[(k * self.cols + col) as usize] {
+                        break;
+                    }
                     if at(k) {
                         end = k;
                     }
@@ -2430,5 +2498,41 @@ mod tests {
     fn with_afk_line_leaves_a_plain_scene_alone() {
         let scene = Scene::new(1366, 768, Role::Saver, colours(), None, 3, true).with_afk_line();
         assert!(!scene.afk_line);
+    }
+
+    #[test]
+    fn a_program_places_the_logo_and_keeps_its_own_area_clear() {
+        let (w, h) = (1920, 1200);
+        let (s, block) = calm_logo_block(w, h);
+        let mut scene = Scene::new_calm(w, h, Role::Logo, colours(), None, 5, false).with_logo_top(100);
+        assert_eq!(scene.s, s);
+        assert_eq!(scene.logo_layer.y, 100);
+        assert_eq!(scene.block_bottom(), 100 + block);
+        let form = (700, scene.block_bottom() + 40, 520, 400);
+        scene.keep_clear(form);
+        let ground = scene.colours.ground;
+        for t in [0.0, 1.0, 2.0, 5.0, 9.0] {
+            let rects = scene.update(t, &facts(None));
+            if t > 0.0 {
+                for r in &rects {
+                    let inside = r.0 >= form.0 + scene.cw
+                        && r.1 >= form.1 + scene.ch
+                        && r.0 + r.2 <= form.0 + form.2 - scene.cw
+                        && r.1 + r.3 <= form.1 + form.3 - scene.ch;
+                    assert!(!inside, "{r:?} inside the clear area");
+                    let overlap = r.0 < form.0 + form.2 - scene.cw
+                        && form.0 + scene.cw < r.0 + r.2
+                        && r.1 < form.1 + form.3 - scene.ch
+                        && form.1 + scene.ch < r.1 + r.3;
+                    assert!(!overlap, "{r:?} reaches into the clear area");
+                }
+            }
+            let img = scene.picture();
+            for y in (form.1 + scene.ch..form.1 + form.3 - scene.ch).step_by(7) {
+                for x in (form.0 + scene.cw..form.0 + form.2 - scene.cw).step_by(5) {
+                    assert_eq!(img.px[(y * img.w + x) as usize], ground);
+                }
+            }
+        }
     }
 }

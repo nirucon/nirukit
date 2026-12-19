@@ -33,3 +33,6 @@ toml = ["dep:toml"]
 # The retro screen parts of NIRULOCK and NIRUSCREENSAVER (src/retro/); the
 # quote files are TOML, so it brings the toml feature.
 retro = ["toml", "x11rb/dpms", "dep:niruauvi-core", "dep:chrono", "dep:serde", "dep:serde_json"]
+# Only NIRUX haxxrain (retro::haxxrain and the drawing it needs: paint,
+# palette, text), for NIRULOGIN; no extra dependencies.
+haxxrain = []
