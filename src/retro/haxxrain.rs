@@ -2504,7 +2504,8 @@ mod tests {
     fn a_program_places_the_logo_and_keeps_its_own_area_clear() {
         let (w, h) = (1920, 1200);
         let (s, block) = calm_logo_block(w, h);
-        let mut scene = Scene::new_calm(w, h, Role::Logo, colours(), None, 5, false).with_logo_top(100);
+        let mut scene =
+            Scene::new_calm(w, h, Role::Logo, colours(), None, 5, false).with_logo_top(100);
         assert_eq!(scene.s, s);
         assert_eq!(scene.logo_layer.y, 100);
         assert_eq!(scene.block_bottom(), 100 + block);
